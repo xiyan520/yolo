@@ -72,6 +72,22 @@ impl Config {
             self.aim_speed_level = level;
             changed = true;
         }
+        if !(1..=7).contains(&self.move_method) {
+            self.move_method = MOVE_SENDINPUT;
+            changed = true;
+        }
+        if self.kmnet_ms <= 0 {
+            self.kmnet_ms = 10;
+            changed = true;
+        }
+        if self.kmnet_port <= 0 {
+            self.kmnet_port = 8088;
+            changed = true;
+        }
+        if self.makcu_com_port <= 0 {
+            self.makcu_com_port = 1;
+            changed = true;
+        }
         if self.formula_version < 4 {
             // v4：`速度` 不再是 px→count 的换算系数，只用来推导唯一的档位
             // （原版 `SyncLevelFromSpeed`）。把当前档位反写回速度，手感不变；

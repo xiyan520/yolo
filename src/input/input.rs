@@ -15,7 +15,13 @@ impl Input {
             moves: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
             curve_cancel,
             ghub: None,
+            kmbox: None,
+            makcu: None,
+            gvinput: None,
+            external_hid: None,
+            kmnet_ms: cfg.kmnet_ms.max(1),
             left_down: false,
+            left_backend_held: false,
             bezier: Default::default(),
         };
 
@@ -32,6 +38,26 @@ impl Input {
                     input.method = MOVE_SENDINPUT;
                 }
             },
+            MOVE_KMBOX => {
+                input.kmbox =
+                    kmbox::KmBox::new(&cfg.kmnet_ip, cfg.kmnet_port, &cfg.kmnet_uuid);
+            }
+            MOVE_MAKCU => input.makcu = Some(makcu::Makcu::new(cfg.makcu_com_port)),
+            MOVE_GVINPUT => input.gvinput = Some(gvinput::GvInput::new()),
+            MOVE_EXTERNAL_HID => {
+                if external_hid::present() {
+                    input.external_hid = Some(external_hid::ExternalHid::new());
+                } else {
+                    crate::logwarn!("[input] 未找到外部 HID 设备，按原版回退");
+                    input.use_gv_or_win32();
+                }
+            }
+            MOVE_HIDMAESTRO => {
+                crate::logwarn!(
+                    "[input] HIDMaestro 需要其驱动与 HIDMaestro.Core.dll，本构建不支持，按原版回退"
+                );
+                input.use_gv_or_win32();
+            }
             other => {
                 crate::logwarn!("[input] unknown move method {other}, using SendInput");
                 input.method = MOVE_SENDINPUT;
@@ -39,6 +65,30 @@ impl Input {
         }
 
         input
+    }
+
+    /// Reference fallback for modes 6/7: GVInput when its device is present,
+    /// otherwise the Win32 mouse.
+    fn use_gv_or_win32(&mut self) {
+        if gvinput::present() {
+            self.method = MOVE_GVINPUT;
+            self.gvinput = Some(gvinput::GvInput::new());
+        } else {
+            self.method = MOVE_SENDINPUT;
+        }
+    }
+
+    /// Backend pacing budget for one step. KMBox uses the reference
+    /// `ForAimStep`; MAKCU passes `kmnetms` straight through. The HID backends
+    /// ignore it, and Bezier sub-steps pass 0 because the worker paces them.
+    fn step_ms(&self, pixel_mag: i32, steps: i32) -> i32 {
+        match self.method {
+            MOVE_KMBOX => kmbox::for_aim_step(self.kmnet_ms, pixel_mag),
+            // Reference `EnqueueSmoothMove`: non-KMBox methods divide the
+            // budget across the split steps.
+            MOVE_MAKCU => (self.kmnet_ms / steps.max(1)).max(1),
+            _ => 0,
+        }
     }
 
     /// Relative mouse movement in counts.
@@ -52,7 +102,7 @@ impl Input {
         }
         let steps = split_steps(dx, dy);
         if steps <= 1 {
-            self.move_rel_once(dx, dy);
+            self.move_rel_once(dx, dy, self.step_ms(dx.abs() + dy.abs(), 1));
             return;
         }
         let mut rest_x = dx;
@@ -64,7 +114,8 @@ impl Input {
             rest_x -= step_x;
             rest_y -= step_y;
             if step_x != 0 || step_y != 0 {
-                self.move_rel_once(step_x, step_y);
+                let ms = self.step_ms(step_x.abs() + step_y.abs(), steps);
+                self.move_rel_once(step_x, step_y, ms);
             }
         }
     }
@@ -98,7 +149,7 @@ impl Input {
                 if self.curve_cancel.load(RELAXED) {
                     break;
                 }
-                self.move_rel_once(step_x, step_y);
+                self.move_rel_once(step_x, step_y, 0);
             }
             return;
         }
@@ -115,7 +166,7 @@ impl Input {
             if self.curve_cancel.load(RELAXED) {
                 break;
             }
-            self.move_rel_once(step_x, step_y);
+            self.move_rel_once(step_x, step_y, 0);
             due_ms += f64::from(ms.max(0)) * scale;
             let due = started + std::time::Duration::from_secs_f64(due_ms / 1000.0);
             if let Some(wait) = due.checked_duration_since(std::time::Instant::now()) {
@@ -124,14 +175,16 @@ impl Input {
         }
     }
 
-    fn move_rel_once(&mut self, dx: i32, dy: i32) {
+    fn move_rel_once(&mut self, dx: i32, dy: i32, ms: i32) {
         if dx == 0 && dy == 0 {
             return;
         }
-        let probe = cursor_pos();
+        // Hardware boxes never move the Windows cursor, so probing would mark
+        // every step as swallowed. Only the system-input backends are checked.
+        let probe = matches!(self.method, MOVE_SENDINPUT | MOVE_GHUB).then(cursor_pos).flatten();
         self.moves
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.move_rel_inner(dx, dy);
+        self.move_rel_inner(dx, dy, ms);
         // A zero cursor delta after a non-zero request on the desktop means the
         // movement was dropped (anti-cheat hook, locked input). Only meaningful in
         // exclusive fullscreen games the cursor does not move either way, so this
@@ -151,16 +204,42 @@ impl Input {
         }
     }
 
-    fn move_rel_inner(&mut self, dx: i32, dy: i32) {
+    fn move_rel_inner(&mut self, dx: i32, dy: i32, ms: i32) {
+        let moved = match self.method {
+            MOVE_GHUB => self.ghub.as_ref().is_some_and(|api| api.move_rel(dx, dy)),
+            MOVE_KMBOX => self
+                .kmbox
+                .as_mut()
+                .is_some_and(|api| api.move_rel(dx, dy, ms)),
+            MOVE_MAKCU => self
+                .makcu
+                .as_mut()
+                .is_some_and(|api| api.move_rel(dx, dy, ms)),
+            MOVE_GVINPUT => self
+                .gvinput
+                .as_mut()
+                .is_some_and(|api| api.move_rel(dx, dy, ms)),
+            MOVE_EXTERNAL_HID => self
+                .external_hid
+                .as_mut()
+                .is_some_and(|api| api.move_rel(dx, dy, ms)),
+            _ => false,
+        };
+        if !moved {
+            // The reference dispatcher degrades to its Win32 fallback and
+            // retries the selected device on the next command.
+            self.win32_move(dx, dy);
+        }
+    }
+
+    /// Left button through the hardware backend when this method supports it.
+    /// The reference dispatcher routes methods 3..=5 to the backend, but the
+    /// GVInput backend itself clicks through `KeyboardInjector` (Win32 here).
+    fn backend_left(&mut self, down: bool) -> bool {
         match self.method {
-            MOVE_GHUB => {
-                let moved = self.ghub.as_ref().is_some_and(|api| api.move_rel(dx, dy));
-                if !moved {
-                    // 驱动不在就退到 SendInput：宁可动得糙，也不要「完全不动」。
-                    self.win32_move(dx, dy);
-                }
-            }
-            _ => self.win32_move(dx, dy),
+            MOVE_KMBOX => self.kmbox.as_mut().is_some_and(|api| api.left(down)),
+            MOVE_MAKCU => self.makcu.as_mut().is_some_and(|api| api.left(down)),
+            _ => false,
         }
     }
 
@@ -173,12 +252,21 @@ impl Input {
         if !self.left_down {
             return;
         }
-        mouse_input(0, 0, MOUSEEVENTF_LEFTUP);
+        // If the hardware device vanished, still release the Win32 fallback
+        // button (the reference does the same in `LeftUp`).
+        let released = self.left_backend_held && self.backend_left(false);
+        if !released {
+            mouse_input(0, 0, MOUSEEVENTF_LEFTUP);
+        }
         self.left_down = false;
+        self.left_backend_held = false;
     }
 
     pub fn press_left(&mut self) {
-        mouse_input(0, 0, MOUSEEVENTF_LEFTDOWN);
+        self.left_backend_held = self.backend_left(true);
+        if !self.left_backend_held {
+            mouse_input(0, 0, MOUSEEVENTF_LEFTDOWN);
+        }
         self.left_down = true;
     }
 }

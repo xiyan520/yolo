@@ -61,6 +61,11 @@ impl Default for Config {
 
             move_method: MOVE_SENDINPUT,
             win32_output: 0,
+            kmnet_ms: kmnet_ms_default(),
+            kmnet_ip: kmnet_ip_default(),
+            kmnet_port: kmnet_port_default(),
+            kmnet_uuid: kmnet_uuid_default(),
+            makcu_com_port: makcu_com_port_default(),
 
             recoil_enabled: false,
             recoil_strength: 30,
@@ -97,6 +102,26 @@ impl Default for Config {
             humanize_max_step: humanize_max_step_default(),
         }
     }
+}
+
+pub(super) fn kmnet_ms_default() -> i32 {
+    10
+}
+
+pub(super) fn kmnet_ip_default() -> String {
+    "192.168.2.188".to_string()
+}
+
+pub(super) fn kmnet_port_default() -> i32 {
+    8088
+}
+
+pub(super) fn kmnet_uuid_default() -> String {
+    "529C5C53".to_string()
+}
+
+pub(super) fn makcu_com_port_default() -> i32 {
+    1
 }
 
 pub(super) fn capture_scale_default() -> f32 {

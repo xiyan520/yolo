@@ -10,14 +10,24 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-/// Mouse output backends. Mirrors `移动方式`.
+/// Mouse output backends. Mirrors the original `InputMethod` enum / `移动方式`.
 pub const MOVE_SENDINPUT: i32 = 1;
 pub const MOVE_GHUB: i32 = 2;
+pub const MOVE_KMBOX: i32 = 3;
+pub const MOVE_MAKCU: i32 = 4;
+pub const MOVE_GVINPUT: i32 = 5;
+pub const MOVE_HIDMAESTRO: i32 = 6;
+pub const MOVE_EXTERNAL_HID: i32 = 7;
 
 /// Human readable backend name, shared by the engine log and the UI.
 pub fn move_method_label(method: i32) -> &'static str {
     match method {
         MOVE_GHUB => "G HUB",
+        MOVE_KMBOX => "KMBox",
+        MOVE_MAKCU => "MAKCU",
+        MOVE_GVINPUT => "GVInput",
+        MOVE_HIDMAESTRO => "HIDMaestro",
+        MOVE_EXTERNAL_HID => "外部 HID",
         _ => "Win32",
     }
 }
@@ -142,6 +152,18 @@ pub struct Config {
     /// 0 = `mouse_event` (original, survives SendInput hooks), 1 = `SendInput`.
     #[serde(rename = "Win32输出", default)]
     pub win32_output: i32,
+    /// KMBox / MAKCU pacing budget in ms (original `KmnetMs`, default 10).
+    #[serde(rename = "kmnetms", alias = "kmnetMs", default = "defaults::kmnet_ms_default")]
+    pub kmnet_ms: i32,
+    #[serde(rename = "kmnetip", alias = "kmnetIp", default = "defaults::kmnet_ip_default")]
+    pub kmnet_ip: String,
+    #[serde(rename = "kmnetport", alias = "kmnetPort", default = "defaults::kmnet_port_default")]
+    pub kmnet_port: i32,
+    #[serde(rename = "kmnetuuid", alias = "kmnetUuid", default = "defaults::kmnet_uuid_default")]
+    pub kmnet_uuid: String,
+    /// MAKCU serial port number (original `MakcuComPort`, default 1).
+    #[serde(rename = "makcuComPort", default = "defaults::makcu_com_port_default")]
+    pub makcu_com_port: i32,
 
     // ----- recoil / trigger ------------------------------------------------------
     #[serde(rename = "开启压枪")]

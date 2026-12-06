@@ -132,7 +132,26 @@ impl IveApp {
                     vec![
                         dropdown::SelectOption::new(crate::config::MOVE_SENDINPUT, "Win32"),
                         dropdown::SelectOption::new(crate::config::MOVE_GHUB, "G HUB"),
+                        dropdown::SelectOption::new(crate::config::MOVE_KMBOX, "KMBox"),
+                        dropdown::SelectOption::new(crate::config::MOVE_MAKCU, "MAKCU"),
+                        dropdown::SelectOption::new(crate::config::MOVE_GVINPUT, "GVInput"),
+                        dropdown::SelectOption::new(crate::config::MOVE_HIDMAESTRO, "HIDMaestro"),
+                        dropdown::SelectOption::new(crate::config::MOVE_EXTERNAL_HID, "外部 HID"),
                     ],
+                    cx,
+                ),
+                self.stepper(
+                    "KMBox/MAKCU 延时",
+                    "kmnet_ms",
+                    format!("{} ms", self.cfg.kmnet_ms),
+                    1,
+                    cx,
+                ),
+                self.stepper(
+                    "MAKCU 串口",
+                    "makcu_com",
+                    format!("COM{}", self.cfg.makcu_com_port),
+                    1,
                     cx,
                 ),
                 self.select_row(

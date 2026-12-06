@@ -13,7 +13,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     MOUSEEVENTF_MOVE, MOUSEINPUT, MOUSE_EVENT_FLAGS,
 };
 
-use crate::config::{Config, MOVE_GHUB, MOVE_SENDINPUT};
+use crate::config::{
+    Config, MOVE_EXTERNAL_HID, MOVE_GHUB, MOVE_GVINPUT, MOVE_HIDMAESTRO, MOVE_KMBOX, MOVE_MAKCU,
+    MOVE_SENDINPUT,
+};
 pub use crate::config::move_method_label as method_label;
 
 // ---------------------------------------------------------------------------
@@ -31,7 +34,15 @@ pub struct Input {
     /// Bezier curve instead of finishing a pull after the key is released.
     curve_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     ghub: Option<GHub>,
+    kmbox: Option<kmbox::KmBox>,
+    makcu: Option<makcu::Makcu>,
+    gvinput: Option<gvinput::GvInput>,
+    external_hid: Option<external_hid::ExternalHid>,
+    /// `kmnetms`: pacing budget handed to the KMBox / MAKCU backends.
+    kmnet_ms: i32,
     left_down: bool,
+    /// Whether the synthetic left press went through a hardware backend.
+    left_backend_held: bool,
     /// Target `BezierEasing` thread state (random profile hold), one worker.
     bezier: bezier::BezierState,
 }
@@ -39,7 +50,12 @@ pub struct Input {
 use ghub::GHub;
 
 mod bezier;
+mod external_hid;
 mod ghub;
+mod gvinput;
+mod hid;
+mod kmbox;
+mod makcu;
 mod input;
 mod keys;
 mod win32;

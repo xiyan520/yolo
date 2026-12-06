@@ -13,7 +13,7 @@ Windows 上的实时视觉目标检测与瞄准辅助引擎。Rust 编写，ONNX
 - **跟踪**：IoU/距离关联、时间窗速度回归、平滑和画面位移补偿；瞄准使用当前帧原始检测，预测只用于叠加层和“是否移动”判定。
 - **选敌**：类别过滤、轨道确认、场景过滤、粘性锁定（`吸附强度` 调节牵绳半径与分数容忍）和 FOV 范围。
 - **瞄准**：部位瞄准点、水平偏移、贴边修正、收敛比档位、弧线路径、拟人化、单帧步长；不足 1 count 的余量跨帧保留。
-- **输出**：Win32 SendInput / 罗技 G HUB 两种鼠标后端；压枪、自动扳机。
+- **输出**：Win32、G HUB、KMBox、MAKCU、GVInput、HIDMaestro、外部 HID 七种鼠标后端；压枪、自动扳机。
 - **界面**：GPUI 控制台，包含模型库、推理设置、参数设置、其他设置、运行日志五个页面。
 - **模型库**：`%APPDATA%\DesktopHelper\Models` + `models.json`；支持导入、扫描、删除、ONNX 元数据类别名和每模型类别开关。
 - **诊断**：`--replay` 离线截图、`IVE_*` 环境变量、文件日志与界面日志页。
@@ -36,7 +36,7 @@ ONNX Runtime（TensorRT / DirectML / CPU）
 死区 · 收敛比 · 弧线 · 拟人化 · 单帧步长
         │
         ▼
-Win32 / G HUB 鼠标输出 → 叠加层 · 压枪 · 扳机
+Win32 / G HUB / KMBox / MAKCU / HID 鼠标输出 → 叠加层 · 压枪 · 扳机
 ```
 
 ## 目录结构
@@ -51,7 +51,7 @@ src/
   aim/             部位瞄准点、贴边、FOV、粘性锁定、形状与步长
   engine/          引擎线程：driver / pipeline / targeting / output /
                    overlay / status / hotkeys / control / mouse / session
-  input/           Win32 SendInput、罗技 G HUB（gh.dll）、键盘
+  input/           Win32、G HUB、KMBox、MAKCU、GVInput、外部 HID、键盘
   overlay/         分层窗口与 32bpp 光栅化
   models/          模型库、内置模型、索引与维护
   classes/         类别表与 ONNX 元数据
@@ -73,7 +73,7 @@ src/
 - ONNX Runtime 1.20.1（API 20）的 `onnxruntime.dll` 和 `DirectML.dll`，放在 exe 同目录。
 - 支持 DirectML 的 GPU（DX12）；没有可用 GPU 时回退 CPU。
 - 构建时需要 `assets/sjz1.onnx` 和 `assets/v26m.onnx`（`src/models/presets.rs` 用 `include_bytes!` 内嵌）。仓库不包含模型文件，请自行放入 `assets/`。
-- 可选：罗技 G HUB 与 `gh.dll`（放在 exe 同目录），用于 G HUB 鼠标后端。
+- 可选：罗技 G HUB 与 `gh.dll`（放在 exe 同目录）、KMBox 的 `kb.dll`、MAKCU 串口设备、GVInput / 外部 HID 设备，用于对应鼠标后端。
 
 ## 构建
 
@@ -116,10 +116,19 @@ cargo build --release --locked
 
 所有热键都可以在「参数设置」里重新绑定。热键 1/2 同时按住时共用同一个锁定，热键 2 只切换部位；热键 2 绑定左键时，程序自己合成的开火左键不会触发自瞄。
 
-鼠标后端由 `移动方式` 选择：
+鼠标后端由 `移动方式` 选择（1–7）：
 
-- **Win32**：`SendInput`，无需额外文件。
-- **G HUB**：通过 `gh.dll` 调用罗技驱动，需要本机安装 G HUB 并把 `gh.dll` 放在 exe 同目录。
+| 值 | 后端 | 说明 |
+| --- | --- | --- |
+| 1 | Win32 | `mouse_event` 或 `SendInput`（`Win32输出` 选择），无需额外文件 |
+| 2 | G HUB | `gh.dll` 的 `Mach_Move`，需安装 G HUB 并把 `gh.dll` 放到 exe 同目录 |
+| 3 | KMBox | `kb.dll` 网络盒子，`kmnetip` / `kmnetport` / `kmnetuuid`（默认 `192.168.2.188:8088`，UUID `529C5C53`） |
+| 4 | MAKCU | 串口 `COM{makcuComPort}`，115200 8N1，`km.move` / `km.left` 命令 |
+| 5 | GVInput | HID `VID 00FF / PID BACC`，65 字节输出报告 |
+| 6 | HIDMaestro | 需要 HIDMaestro 驱动与 `HIDMaestro.Core.dll`；本构建不支持，按原版回退到 GVInput / Win32 |
+| 7 | 外部 HID | RP2040 HID `VID 258A / PID 1007`，17 字节 feature report |
+
+KMBox / MAKCU 的每步时间预算由 `kmnetms` 控制（默认 10 ms）。后端在设备暂时不可用时按原版回退到 Win32，并继续重试；模式 7 找不到设备、模式 6 始终不可用时，启动阶段回退到 GVInput（若存在）或 Win32。
 
 ## 模型库
 
@@ -164,7 +173,7 @@ cargo build --release --locked
 | 瞄准 | `瞄准部位`、`瞄准部位2`、`狙击部位`、`拉枪档位`、`吸附强度`、`瞄准死区`、`最大步长` |
 | 热键 | `自瞄热键1..3`、`扳机热键`、`压枪热键`、`F4热键`、`F9热键`、`F10热键` |
 | 推理 | `置信度`、`截屏方式`、`捕获倍率`、`推理方式`、`GPU设备索引`、`当前模型`、`图像尺寸`、`帧间隔` |
-| 输出 | `移动方式`、`开启压枪`、`压枪强度`、`扳机模式`、`狙击扳机延时` |
+| 输出 | `移动方式`、`Win32输出`、`kmnetms`、`kmnetip`、`kmnetport`、`kmnetuuid`、`makcuComPort`、`开启压枪`、`压枪强度`、`扳机模式`、`狙击扳机延时` |
 | 叠加层 | `透视开`、`方框目标颜色`、`方框普通颜色`、`方框线条粗细`、`方框样式`、`方框透明度`、`显示距离` |
 | 类别 | `类别筛选`、`类别筛选启用` |
 

@@ -53,6 +53,8 @@ impl IveApp {
                 }
                 "thickness" => cfg.overlay_thickness = (cfg.overlay_thickness + delta).clamp(1, 8),
                 "frame" => cfg.frame_interval_ms = (cfg.frame_interval_ms + delta).clamp(0, 100),
+                "kmnet_ms" => cfg.kmnet_ms = (cfg.kmnet_ms + delta).clamp(1, 50),
+                "makcu_com" => cfg.makcu_com_port = (cfg.makcu_com_port + delta).clamp(1, 256),
                 "jitter" => cfg.aim_jitter = (cfg.aim_jitter + delta).clamp(0, 8),
                 "deadzone" => cfg.aim_deadzone = (cfg.aim_deadzone + delta).clamp(0, 32),
                 "adsorb" => cfg.aim_adsorb = (cfg.aim_adsorb + delta).clamp(0, 100),
@@ -101,13 +103,7 @@ impl IveApp {
                         cfg.device = value;
                     }
                 }
-                "move" => {
-                    cfg.move_method = if value == crate::config::MOVE_GHUB {
-                        crate::config::MOVE_GHUB
-                    } else {
-                        crate::config::MOVE_SENDINPUT
-                    };
-                }
+                "move" => cfg.move_method = value.clamp(1, 7),
                 "aim_mode" => cfg.aim_mode = value.clamp(0, 1),
                 "aim_hotkey_cycle" => cfg.aim_hotkey_cycle = value.clamp(1, 3),
                 "trigger_mode" => cfg.trigger_mode = value.clamp(0, 2),
