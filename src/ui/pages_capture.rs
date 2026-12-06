@@ -7,15 +7,7 @@ impl IveApp {
     pub(super) fn capture_page(&mut self, stacked: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
         let status = self.shared.status();
         let detection = crate::backend::cached();
-        let backend_label = match detection
-            .backends
-            .iter()
-            .find(|backend| backend.device == self.cfg.device)
-        {
-            Some(backend) if backend.available => backend.name.to_string(),
-            Some(backend) => format!("{}（不可用）", backend.name),
-            None => "CPU".to_string(),
-        };
+        let backend_label = self.backend_label();
         let gpu_label = crate::backend::gpu_label(&detection.gpus, self.cfg.gpu_index);
 
         let device_options: Vec<dropdown::SelectOption> = detection
@@ -46,18 +38,8 @@ impl IveApp {
                 .collect()
         };
 
-        let screen = crate::capture::primary_size();
-        let level = self.cfg.speed_level();
-        let fov_badge = Some(format!(
-            "{level} 档 · {:.2}× · 1px ≈ {:.2} counts",
-            crate::aim::edge::converge_ratio(level),
-            crate::aim::edge::converge_ratio(level),
-        ));
-        let capture_badge = (status.img_size > 0).then(|| {
-            let short = screen.0.min(screen.1).max(64) as usize;
-            let cap = crate::engine::scaled_capture_size_for(&self.cfg, status.img_size, short);
-            format!("视野 {cap}×{cap}px")
-        });
+        let fov_badge = self.fov_badge();
+        let capture_badge = self.capture_badge();
 
         let capture_card = self.group_with_badge(
             "采集与检测管线",
@@ -116,7 +98,7 @@ impl IveApp {
 
         let fov_card = self.group_with_badge(
             "FOV 换算与鼠标速率",
-            fov_badge.clone(),
+            Some(fov_badge.clone()),
             ACCENT,
             vec![
                 self.stepper_bar("垂直 FOV", "vfov", format!("{:.1}°", self.cfg.vfov), 5, ratio(self.cfg.vfov, 20.0, 170.0), cx),
@@ -131,14 +113,7 @@ impl IveApp {
         let right = vec![fov_card, class_card];
         let columns = self.split_columns(left, right, stacked);
 
-        let hero = self.inference_hero(
-            capture_badge.as_deref(),
-            fov_badge.as_deref(),
-            &backend_label,
-            stacked,
-            cx,
-        );
-        let content = div().flex().flex_col().gap_6().child(hero).child(columns);
+        let content = div().flex().flex_col().gap_6().child(columns);
         self.card_page("capture-scroll", content).into_any_element()
     }
 

@@ -23,80 +23,6 @@ impl IveApp {
         let sniper_conflict = self.cfg.key_aim3 > 0
             && (self.cfg.key_aim3 == self.cfg.key_aim1 || self.cfg.key_aim3 == self.cfg.key_aim2);
         let has_issue = aim2_conflict || sniper_conflict;
-        let recoil_left = self.cfg.key_recoil == 1;
-
-        let all_keys = [
-            self.cfg.key_aim1,
-            self.cfg.key_aim2,
-            self.cfg.key_aim3,
-            self.cfg.key_recoil,
-            self.cfg.key_trigger,
-            self.cfg.key_switch_part,
-            self.cfg.key_part_up,
-            self.cfg.key_part_down,
-            self.cfg.key_offset_left,
-            self.cfg.key_offset_right,
-            self.cfg.key_f9,
-            self.cfg.key_f10,
-            self.cfg.key_f4,
-            self.cfg.key_speed_up,
-            self.cfg.key_speed_down,
-        ];
-        let bound_count = all_keys.iter().filter(|&&k| k > 0).count();
-
-        let (state_text, state_fg, state_bg) = if has_issue {
-            ("检测到键位冲突或缺失", WARN, WARN_BG)
-        } else if recoil_left {
-            ("压枪热键=左键：按住开火即压枪", ACCENT, PANEL)
-        } else {
-            ("键位配置正常", OK, OK_BG)
-        };
-
-        let hero = div()
-            .flex().flex_col().gap_3().p_4().rounded_lg()
-            .bg(rgb(PANEL_ELEVATED)).border_1().border_color(rgb(BORDER_STRONG)).shadow_md()
-            .child(
-                div().flex().flex_row().flex_wrap().items_center().justify_between().gap_2()
-                    .pb_3().border_b_1().border_color(rgb(BORDER))
-                    .child(
-                        div().flex().flex_row().flex_wrap().items_center().gap_2()
-                            .child(div().w(px(3.0)).h(px(14.0)).rounded_full().bg(rgb(ACCENT)))
-                            .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child("参数与键位总览"))
-                            .child(status_pill(state_text, state_fg, state_bg)),
-                    )
-                    .child(
-                        div().px_2p5().py_1().rounded_md().bg(rgb(PANEL)).border_1().border_color(rgb(BORDER))
-                            .text_xs().text_color(rgb(ACCENT))
-                            .child(format!("已绑定 {}/{} 快捷键", bound_count, all_keys.len())),
-                    ),
-            )
-            .child(
-                div().grid().grid_cols(if stacked { 2 } else { 4 }).gap_2()
-                    .child(metric_tile("推理分辨率", self.resolution_label(status.img_size), ACCENT))
-                    .child(metric_tile(
-                        "类别筛选",
-                        if self.cfg.class_filter_on { "已开启" } else { "已关闭" },
-                        if self.cfg.class_filter_on { OK } else { MUTED },
-                    ))
-                    .child(metric_tile("水平偏移", format!("{} px", self.cfg.offset_x), TEXT))
-                    .child(metric_tile("帧间隔", format!("{} ms", self.cfg.frame_interval_ms), TEXT)),
-            )
-            .child(
-                div().flex().flex_row().flex_wrap().items_center().justify_between().gap_2()
-                    .p_2p5().rounded_lg().bg(rgb(PANEL)).border_1().border_color(rgb(BORDER))
-                    .child(
-                        div().flex().flex_row().flex_wrap().items_center().gap_1p5()
-                            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(MUTED)).mr_1().child("触发优先级"))
-                            .child(key_priority_chip("1 扳机", self.cfg.key_trigger))
-                            .child(div().text_xs().text_color(rgb(DIM)).child("›"))
-                            .child(key_priority_chip("2 狙击", self.cfg.key_aim3))
-                            .child(div().text_xs().text_color(rgb(DIM)).child("›"))
-                            .child(key_priority_chip("3 主自瞄", self.cfg.key_aim1))
-                            .child(div().text_xs().text_color(rgb(DIM)).child("›"))
-                            .child(key_priority_chip("4 副自瞄", self.cfg.key_aim2)),
-                    )
-                    .child(div().text_xs().text_color(rgb(DIM)).child("点击「设置」后按下键盘或鼠标按键即可捕获绑定")),
-            );
 
         let basic_card = self.group_with_badge(
             "核心基础参数",
@@ -176,8 +102,89 @@ impl IveApp {
         let right = vec![adjust_card, system_card, diag_card];
         let columns = self.split_columns(left, right, stacked);
 
-        let content = div().flex().flex_col().gap_6().child(hero).child(columns);
+        let content = div().flex().flex_col().gap_6().child(columns);
         self.card_page("params-scroll", content).into_any_element()
+    }
+
+    /// 首页的键位总览（原参数页顶部 Hero）。
+    pub(super) fn keys_hero(&self, stacked: bool) -> Div {
+        let status = self.shared.status();
+        let aim2_conflict = self.cfg.key_aim2 > 0 && self.cfg.key_aim2 == self.cfg.key_aim1;
+        let sniper_conflict = self.cfg.key_aim3 > 0
+            && (self.cfg.key_aim3 == self.cfg.key_aim1 || self.cfg.key_aim3 == self.cfg.key_aim2);
+        let has_issue = aim2_conflict || sniper_conflict;
+        let recoil_left = self.cfg.key_recoil == 1;
+        let all_keys = [
+            self.cfg.key_aim1,
+            self.cfg.key_aim2,
+            self.cfg.key_aim3,
+            self.cfg.key_recoil,
+            self.cfg.key_trigger,
+            self.cfg.key_switch_part,
+            self.cfg.key_part_up,
+            self.cfg.key_part_down,
+            self.cfg.key_offset_left,
+            self.cfg.key_offset_right,
+            self.cfg.key_f9,
+            self.cfg.key_f10,
+            self.cfg.key_f4,
+            self.cfg.key_speed_up,
+            self.cfg.key_speed_down,
+        ];
+        let bound_count = all_keys.iter().filter(|&&k| k > 0).count();
+        let (state_text, state_fg, state_bg) = if has_issue {
+            ("检测到键位冲突或缺失", WARN, WARN_BG)
+        } else if recoil_left {
+            ("压枪热键=左键：按住开火即压枪", ACCENT, PANEL)
+        } else {
+            ("键位配置正常", OK, OK_BG)
+        };
+
+        div()
+            .flex().flex_col().gap_3().p_5().rounded_3xl()
+            .bg(rgb(PANEL_ELEVATED)).border_1().border_color(rgb(BORDER_STRONG)).shadow_md()
+            .child(
+                div().flex().flex_row().flex_wrap().items_center().justify_between().gap_2()
+                    .pb_3().border_b_1().border_color(rgb(BORDER))
+                    .child(
+                        div().flex().flex_row().flex_wrap().items_center().gap_2()
+                            .child(div().w(px(3.0)).h(px(14.0)).rounded_full().bg(rgb(ACCENT)))
+                            .child(div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child("参数与键位总览"))
+                            .child(status_pill(state_text, state_fg, state_bg)),
+                    )
+                    .child(
+                        div().px_2p5().py_1().rounded_full().bg(rgb(PANEL)).border_1().border_color(rgb(BORDER))
+                            .text_xs().text_color(rgb(ACCENT))
+                            .child(format!("已绑定 {}/{} 快捷键", bound_count, all_keys.len())),
+                    ),
+            )
+            .child(
+                div().grid().grid_cols(if stacked { 2 } else { 4 }).gap_2()
+                    .child(metric_tile("推理分辨率", self.resolution_label(status.img_size), ACCENT))
+                    .child(metric_tile(
+                        "类别筛选",
+                        if self.cfg.class_filter_on { "已开启" } else { "已关闭" },
+                        if self.cfg.class_filter_on { OK } else { MUTED },
+                    ))
+                    .child(metric_tile("水平偏移", format!("{} px", self.cfg.offset_x), TEXT))
+                    .child(metric_tile("帧间隔", format!("{} ms", self.cfg.frame_interval_ms), TEXT)),
+            )
+            .child(
+                div().flex().flex_row().flex_wrap().items_center().justify_between().gap_2()
+                    .p_2p5().rounded_2xl().bg(rgb(PANEL)).border_1().border_color(rgb(BORDER))
+                    .child(
+                        div().flex().flex_row().flex_wrap().items_center().gap_1p5()
+                            .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(MUTED)).mr_1().child("触发优先级"))
+                            .child(key_priority_chip("1 扳机", self.cfg.key_trigger))
+                            .child(div().text_xs().text_color(rgb(DIM)).child("›"))
+                            .child(key_priority_chip("2 狙击", self.cfg.key_aim3))
+                            .child(div().text_xs().text_color(rgb(DIM)).child("›"))
+                            .child(key_priority_chip("3 主自瞄", self.cfg.key_aim1))
+                            .child(div().text_xs().text_color(rgb(DIM)).child("›"))
+                            .child(key_priority_chip("4 副自瞄", self.cfg.key_aim2)),
+                    )
+                    .child(div().text_xs().text_color(rgb(DIM)).child("点击「设置」后按下键盘或鼠标按键即可捕获绑定")),
+            )
     }
 
     fn diag_badge(&self, text: &'static str, fg: u32, bg: u32) -> Div {

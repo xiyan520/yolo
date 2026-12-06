@@ -94,7 +94,7 @@ impl IveApp {
             shared,
             jobs: Arc::new(std::sync::Mutex::new(Vec::new())),
             job_running: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            page: Page::Models,
+            page: Page::Home,
             cfg,
             selected,
             model_editor: None,
@@ -165,6 +165,39 @@ impl IveApp {
 
     pub(super) fn scroll(&self) -> &ScrollHandle {
         &self.scrolls[self.page.index()]
+    }
+
+    /// Backend name for the active device, shared by the home hero and the
+    /// capture page's backend card.
+    pub(super) fn backend_label(&self) -> String {
+        match crate::backend::cached()
+            .backends
+            .iter()
+            .find(|backend| backend.device == self.cfg.device)
+        {
+            Some(backend) if backend.available => backend.name.to_string(),
+            Some(backend) => format!("{}（不可用）", backend.name),
+            None => "CPU".to_string(),
+        }
+    }
+
+    pub(super) fn fov_badge(&self) -> String {
+        let level = self.cfg.speed_level();
+        format!(
+            "{level} 档 · {:.2}× · 1px ≈ {:.2} counts",
+            crate::aim::edge::converge_ratio(level),
+            crate::aim::edge::converge_ratio(level),
+        )
+    }
+
+    pub(super) fn capture_badge(&self) -> Option<String> {
+        let img_size = self.shared.status().img_size;
+        (img_size > 0).then(|| {
+            let screen = crate::capture::primary_size();
+            let short = screen.0.min(screen.1).max(64) as usize;
+            let cap = crate::engine::scaled_capture_size_for(&self.cfg, img_size, short);
+            format!("视野 {cap}×{cap}px")
+        })
     }
 
     /// Used by the class batch buttons in the combat page.

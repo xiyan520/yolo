@@ -52,6 +52,7 @@ impl Render for IveApp {
         let compact = width < px(830.0);
         let stacked = width < px(1090.0);
         let body = match self.page {
+            Page::Home => self.home_page(stacked, cx),
             Page::Models => self.models_page(stacked, cx),
             Page::Capture => self.capture_page(stacked, cx),
             Page::Aim => self.aim_page(stacked, cx),
@@ -122,6 +123,9 @@ pub fn run(shared: Arc<Shared>) -> anyhow::Result<()> {
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(640.0), px(480.0))),
+                // Client-drawn title bar: hide the native caption and keep
+                // system resize/snap behaviour via GPUI's NCCALCSIZE handling.
+                titlebar: None,
                 ..Default::default()
             },
             move |window, cx| {

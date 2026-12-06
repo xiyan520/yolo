@@ -34,6 +34,7 @@ mod pages_aim;
 mod pages_capture;
 mod pages_classes;
 mod pages_combat;
+mod pages_home;
 mod pages_inference_hero;
 mod pages_input;
 mod pages_logs;

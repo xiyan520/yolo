@@ -4,14 +4,10 @@ use crate::models::format_bytes;
 
 impl IveApp {
     pub(super) fn models_page(&mut self, stacked: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let dir = ModelStore::models_dir();
         let entries =
             with_store(&self.shared, |store| store.entries().to_vec()).unwrap_or_default();
         let current = self.cfg.current_model.clone();
-        let active_entry = entries.iter().find(|entry| entry.id == current);
         let total_bytes: u64 = entries.iter().map(|e| e.file_bytes).sum();
-
-        let spotlight = self.model_spotlight(active_entry, &dir, stacked, cx);
 
         let toolbar = div()
             .flex().flex_row().flex_wrap().items_center().justify_between().gap_3()
@@ -77,7 +73,7 @@ impl IveApp {
                 }))
         };
 
-        let content = div().flex().flex_col().gap_6().child(spotlight).child(toolbar).child(list);
+        let content = div().flex().flex_col().gap_6().child(toolbar).child(list);
         self.card_page("models-scroll", content).into_any_element()
     }
 

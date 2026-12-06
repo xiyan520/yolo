@@ -4,6 +4,7 @@ use crate::models::ModelEntry;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Page {
+    Home,
     Models,
     Capture,
     Aim,
@@ -17,6 +18,7 @@ pub enum Page {
 impl Page {
     pub fn label(self) -> &'static str {
         match self {
+            Page::Home => "首页",
             Page::Models => "模型库",
             Page::Capture => "采集推理",
             Page::Aim => "瞄准",
@@ -31,6 +33,7 @@ impl Page {
     /// Compact capsule labels (two characters keep the nav inside 640 px).
     pub fn short_label(self) -> &'static str {
         match self {
+            Page::Home => "首页",
             Page::Models => "模型",
             Page::Capture => "采集",
             Page::Aim => "瞄准",
@@ -44,6 +47,7 @@ impl Page {
 
     pub fn subtitle(self) -> &'static str {
         match self {
+            Page::Home => "当前模型、推理管线、键位与战斗状态的总览",
             Page::Models => "以列表视图管理 ONNX 模型文件、查看图结构与配置输出格式",
             Page::Capture => "配置抓屏管线、执行后端、FOV 换算与识别类别",
             Page::Aim => "搜索范围、部位与跟踪动力学、吸附强度和人味参数",
@@ -59,7 +63,8 @@ impl Page {
         Self::ALL.iter().position(|page| *page == self).unwrap_or(0)
     }
 
-    pub const ALL: [Page; 8] = [
+    pub const ALL: [Page; 9] = [
+        Page::Home,
         Page::Models,
         Page::Capture,
         Page::Aim,

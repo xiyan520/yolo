@@ -1,11 +1,47 @@
 use super::*;
 
+use gpui::WindowControlArea;
+
 use super::cards::status_pill;
+
+/// Client-drawn window controls: the platform handles minimize / maximize /
+/// close and double-click-to-maximize through the drag area on the brand.
+fn window_controls(compact: bool) -> Div {
+    let size = if compact { 26.0 } else { 30.0 };
+    let chip = |id: &'static str, area: WindowControlArea, danger: bool, glyph: Div| {
+        div()
+            .id(id)
+            .flex().items_center().justify_center()
+            .size(px(size)).rounded_full()
+            .bg(rgba(if danger { 0xA4_47_3F_33 } else { 0xFF_FF_FF_14 }))
+            .border_1().border_color(rgba(0xFF_FF_FF_1F))
+            .window_control_area(area)
+            .child(glyph)
+    };
+    div().flex().flex_row().items_center().gap_1()
+        .child(chip(
+            "window-min",
+            WindowControlArea::Min,
+            false,
+            div().w(px(10.0)).h(px(2.0)).rounded_full().bg(rgb(MIST)),
+        ))
+        .child(chip(
+            "window-max",
+            WindowControlArea::Max,
+            false,
+            div().size(px(9.0)).rounded_sm().border_1().border_color(rgb(MIST)),
+        ))
+        .child(chip(
+            "window-close",
+            WindowControlArea::Close,
+            true,
+            div().text_sm().text_color(rgb(0xFFE8E4)).child("✕"),
+        ))
+}
 
 impl IveApp {
     /// Floating glass navigation capsule (60 px, 44 px hit targets).
     pub(super) fn nav_bar(&self, compact: bool, cx: &mut Context<Self>) -> Div {
-        let inferring = self.shared.inferring();
         let model_count = with_store(&self.shared, |store| store.entries().len()).unwrap_or(0);
 
         let mut tabs = div().flex().flex_row().items_center().gap_1();
@@ -21,7 +57,7 @@ impl IveApp {
                     .id(SharedString::from(format!("nav-{}", page.label())))
                     .tab_stop(true)
                     .flex().flex_row().items_center().justify_center().gap_1p5()
-                    .h(px(44.0)).px_3().rounded_full()
+                    .h(px(44.0)).px(if compact { px(8.0) } else { px(12.0) }).rounded_full()
                     .border_1()
                     .border_color(rgba(0xFF_FF_FF_00))
                     .bg(if active { glass_tint() } else { rgba(0xFF_FF_FF_00) })
@@ -52,10 +88,12 @@ impl IveApp {
 
         let brand = if compact {
             div().flex_shrink_0().pl_1()
+                .window_control_area(WindowControlArea::Drag)
                 .child(div().text_base().text_color(rgb(GLINT)).child("◆"))
         } else {
             div()
                 .flex().flex_col().gap_0p5().flex_shrink_0().pl_2()
+                .window_control_area(WindowControlArea::Drag)
                 .child(
                     div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(rgb(GLINT))
                         .child(crate::disguise::brand(self.cfg.disguise)),
@@ -66,27 +104,12 @@ impl IveApp {
                 )
         };
 
-        let infer_btn = if inferring {
-            self.stop_button(
-                "nav-infer",
-                if compact { "停" } else { "停止推理" },
-                cx.listener(|this, _: &ClickEvent, _window, cx| this.toggle_bool("infer", cx)),
-            )
-        } else {
-            self.primary_button(
-                "nav-infer",
-                if compact { "推理" } else { "开启推理" },
-                cx.listener(|this, _: &ClickEvent, _window, cx| this.toggle_bool("infer", cx)),
-            )
-        }
-        .h(px(40.0));
-
         div()
             .flex_shrink_0()
             .flex().justify_center().px_4().pt_3().pb_2()
             .child(
                 div()
-                    .flex().flex_row().items_center().gap_3()
+                    .flex().flex_row().items_center().gap_2p5()
                     .w_full().max_w(px(1120.0)).h(px(60.0)).px_3()
                     .rounded_full()
                     .bg(glass_clear())
@@ -94,11 +117,12 @@ impl IveApp {
                     .shadow_md()
                     .child(brand)
                     .child(div().flex_1().min_w(px(0.0)).flex().justify_center().child(tabs))
-                    .child(infer_btn),
+                    .child(div().w(px(1.0)).h(px(24.0)).bg(rgba(0xFF_FF_FF_26)))
+                    .child(window_controls(compact)),
             )
     }
 
-    pub(super) fn page_header(&self, compact: bool, _cx: &mut Context<Self>) -> Div {
+    pub(super) fn page_header(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let status = self.shared.status();
         let inferring = self.shared.inferring();
         let (state, color, pill_bg) = if self.shared.reloading() {
@@ -133,12 +157,27 @@ impl IveApp {
                                 )
                             }),
                     )
-                    .when(!compact, |row| {
-                        row.child(
-                            div().flex().items_center().gap_2().flex_shrink_0()
-                                .child(status_pill(state, color, pill_bg)),
-                        )
-                    }),
+                    .child(
+                        div().flex().items_center().gap_2().flex_shrink_0()
+                            .when(!compact, |row| row.child(status_pill(state, color, pill_bg)))
+                            .child(if inferring {
+                                self.stop_button(
+                                    "header-infer",
+                                    if compact { "停止" } else { "暂停推理" },
+                                    cx.listener(|this, _: &ClickEvent, _window, cx| {
+                                        this.toggle_bool("infer", cx)
+                                    }),
+                                )
+                            } else {
+                                self.primary_button(
+                                    "header-infer",
+                                    if compact { "推理" } else { "开启推理" },
+                                    cx.listener(|this, _: &ClickEvent, _window, cx| {
+                                        this.toggle_bool("infer", cx)
+                                    }),
+                                )
+                            }),
+                    ),
             )
     }
 }

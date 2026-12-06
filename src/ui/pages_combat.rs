@@ -83,6 +83,26 @@ impl IveApp {
             ],
         );
 
+        let left = vec![trigger_card, recoil_card];
+        let right = vec![predict_card];
+        let columns = self.split_columns(left, right, stacked);
+        let content = div().flex().flex_col().gap_6().child(columns);
+        self.card_page("combat-scroll", content).into_any_element()
+    }
+
+    /// 首页的战斗状态摘要（原战斗页顶部条）。
+    pub(super) fn combat_summary(&self, stacked: bool) -> Div {
+        let trigger_label = match self.cfg.trigger_mode {
+            0 => "关闭",
+            1 => "按住连发",
+            _ => "单发",
+        };
+        let predict_label = match self.cfg.predict_mode {
+            0 => "关闭",
+            1 => "保守",
+            2 => "均衡",
+            _ => "激进",
+        };
         let summary = div()
             .grid().grid_cols(if stacked { 2 } else { 4 }).gap_2()
             .child(metric_tile("扳机模式", trigger_label, if self.cfg.trigger_mode > 0 { ACCENT } else { MUTED }))
@@ -94,12 +114,7 @@ impl IveApp {
             .child(metric_tile("预测", predict_label, if self.cfg.predict_mode > 0 { ACCENT } else { MUTED }))
             .child(metric_tile("平滑", format!("{}%", self.cfg.smooth), TEXT));
 
-        let left = vec![trigger_card, recoil_card];
-        let right = vec![predict_card];
-        let columns = self.split_columns(left, right, stacked);
-        let content = div().flex().flex_col().gap_6()
-            .child(div().p_2().rounded_3xl().bg(rgba(0xFF_FF_FF_99)).border_1().border_color(rgba(0x20_29_29_10)).child(summary))
-            .child(columns);
-        self.card_page("combat-scroll", content).into_any_element()
+        div().p_2().rounded_3xl().bg(rgba(0xFF_FF_FF_99))
+            .border_1().border_color(rgba(0x20_29_29_10)).child(summary)
     }
 }
