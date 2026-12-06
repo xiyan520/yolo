@@ -27,6 +27,9 @@ pub struct Input {
     pub swallowed: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// Total movement commands issued, for the periodic ratio log.
     pub moves: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    /// Set when the aim context ends: the worker drops the rest of the current
+    /// Bezier curve instead of finishing a pull after the key is released.
+    curve_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     ghub: Option<GHub>,
     left_down: bool,
     /// Target `BezierEasing` thread state (random profile hold), one worker.

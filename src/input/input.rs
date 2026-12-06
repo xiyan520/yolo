@@ -4,12 +4,16 @@ use super::keys::cursor_pos;
 use super::win32::{mouse_event_move, mouse_input, split_steps};
 
 impl Input {
-    pub fn new(cfg: &Config) -> Self {
+    pub fn new(
+        cfg: &Config,
+        curve_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Self {
         let mut input = Self {
             method: cfg.move_method,
             win32: Win32Output::from_raw(cfg.win32_output),
             swallowed: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
             moves: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            curve_cancel,
             ghub: None,
             left_down: false,
             bezier: Default::default(),
@@ -76,6 +80,10 @@ impl Input {
     /// between sub-steps on absolute deadlines. `duration_ms <= 0` keeps the old
     /// burst behavior.
     pub(crate) fn move_aim_bezier(&mut self, dx: i32, dy: i32, duration_ms: i32) {
+        const RELAXED: std::sync::atomic::Ordering = std::sync::atomic::Ordering::Relaxed;
+        // A new pull starts from a clean cancel state; only a release or a
+        // stop request set this flag while the curve is running.
+        self.curve_cancel.store(false, RELAXED);
         let duration = duration_ms.clamp(0, 16);
         let steps = self.bezier.build_steps(
             dx,
@@ -87,6 +95,9 @@ impl Input {
         let total: u64 = steps.iter().map(|(_, _, ms)| (*ms).max(0) as u64).sum();
         if duration <= 0 || total == 0 {
             for (step_x, step_y, _) in steps {
+                if self.curve_cancel.load(RELAXED) {
+                    break;
+                }
                 self.move_rel_once(step_x, step_y);
             }
             return;
@@ -98,6 +109,12 @@ impl Input {
         let scale = f64::from(duration) / total as f64;
         let mut due_ms = 0.0f64;
         for (step_x, step_y, ms) in steps {
+            // `CommandPump.CancelPendingAimMoves`: after the aim key is
+            // released the remaining sub-steps are dropped, so the crosshair
+            // does not keep gliding for another frame.
+            if self.curve_cancel.load(RELAXED) {
+                break;
+            }
             self.move_rel_once(step_x, step_y);
             due_ms += f64::from(ms.max(0)) * scale;
             let due = started + std::time::Duration::from_secs_f64(due_ms / 1000.0);

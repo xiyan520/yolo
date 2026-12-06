@@ -31,15 +31,18 @@ pub(super) fn run(
     let mut last_shot: Option<Instant> = None;
 
     while !shutdown.load(Ordering::Acquire) && !shared.stopping() {
-        let now = Instant::now();
+        let mut now = Instant::now();
         if now < next {
+            // `publish` / `clear` unpark the worker: a new frame's move must
+            // start immediately, not at the next 120 Hz tick (up to 8 ms late).
+            // A timeout here is the regular tick for trigger hold/release.
             std::thread::park_timeout(next - now);
-            continue;
+            if shutdown.load(Ordering::Acquire) || shared.stopping() {
+                continue;
+            }
+            now = Instant::now();
         }
-        next += OUTPUT_INTERVAL;
-        if next <= now {
-            next = now + OUTPUT_INTERVAL;
-        }
+        next = now + OUTPUT_INTERVAL;
         let request = latest.lock().ok().and_then(|slot| *slot);
         let usable = request.filter(|request| {
             shared.inferring()

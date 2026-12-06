@@ -83,6 +83,8 @@ pub(super) struct MouseOutput {
     pub(super) swallowed: Arc<AtomicU64>,
     pub(super) moves: Arc<AtomicU64>,
     pub(super) left_down: Arc<AtomicBool>,
+    /// Shared with `Input`: dropping the rest of a running Bezier curve.
+    curve_cancel: Arc<AtomicBool>,
 }
 
 impl MouseOutput {
@@ -90,14 +92,16 @@ impl MouseOutput {
         let latest = Arc::new(Mutex::new(None));
         let shutdown = Arc::new(AtomicBool::new(false));
         let left_down = Arc::new(AtomicBool::new(false));
+        let curve_cancel = Arc::new(AtomicBool::new(false));
         let (ready, initialized) = sync_channel(1);
         let worker_latest = latest.clone();
         let worker_shutdown = shutdown.clone();
         let worker_left = left_down.clone();
+        let worker_cancel = curve_cancel.clone();
         let worker = std::thread::Builder::new()
             .name("mouse-output".into())
             .spawn(move || {
-                let input = Input::new(&cfg);
+                let input = Input::new(&cfg, worker_cancel);
                 if ready
                     .send((input.method, input.swallowed.clone(), input.moves.clone()))
                     .is_ok()
@@ -121,6 +125,7 @@ impl MouseOutput {
             swallowed,
             moves,
             left_down,
+            curve_cancel,
         })
     }
 
@@ -133,11 +138,28 @@ impl MouseOutput {
                 action,
             });
         }
+        // `CommandPump` signals its thread on enqueue; the worker must not wait
+        // for the next 120 Hz tick, which would delay every aim move by up to 8 ms.
+        self.wake();
     }
 
     pub(super) fn clear(&self) {
         if let Ok(mut latest) = self.latest.lock() {
             *latest = None;
+        }
+        self.curve_cancel.store(true, Ordering::Relaxed);
+        self.wake();
+    }
+
+    /// `CommandPump.CancelPendingAimMoves`: stop the rest of the current curve.
+    pub(super) fn cancel_curve(&self) {
+        self.curve_cancel.store(true, Ordering::Relaxed);
+        self.wake();
+    }
+
+    fn wake(&self) {
+        if let Some(worker) = &self.worker {
+            worker.thread().unpark();
         }
     }
 

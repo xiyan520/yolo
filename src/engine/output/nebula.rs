@@ -19,6 +19,11 @@ impl Driver {
         // 暂时取不到时，绝不能清轨迹：`on_aim_released` 会把弧线符号、Y 滞后和
         // 软起拉全清掉，移动靶上模型一帧闪烁就会看到准星"顿一下再重新起步"。
         let released = target.binding.is_none();
+        // 瞄准上下文结束：`CommandPump.CancelPendingAimMoves` 会丢弃当前曲线
+        // 剩余的步。只在按下→松开的边沿调用，避免每帧重复唤醒输出线程。
+        if released && self.edge_aim.prev_aim_down() {
+            self.mouse.cancel_curve();
+        }
         let (Some(binding), Some(live)) = (target.binding, live) else {
             release_trajectory(&mut self.edge_aim, released);
             self.publish_recoil(frame, recoil_y);
