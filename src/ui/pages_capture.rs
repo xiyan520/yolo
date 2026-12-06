@@ -189,7 +189,6 @@ impl IveApp {
         }
 
         let mut rows = vec![
-            self.toggle_row("类别筛选启用", "class_filter", self.cfg.class_filter_on, cx),
             div()
                 .flex().flex_row().gap_1p5().flex_wrap().p_1p5().rounded_2xl()
                 .bg(rgb(0xF6F5F0)).border_1().border_color(rgb(0xE8E7E0))
@@ -198,13 +197,6 @@ impl IveApp {
                 .child(self.button("class-enemy", "仅敌方", cx.listener(|this, _: &ClickEvent, _w, cx| this.batch(ClassBatch::Enemy, cx))))
                 .child(self.button("class-reapply", "重新应用", cx.listener(|this, _: &ClickEvent, _w, cx| this.refresh_classes(cx)))),
         ];
-        if !self.cfg.class_filter_on {
-            rows.push(
-                div().px_3().py_2().rounded_2xl().bg(rgb(WARN_BG)).border_1().border_color(rgba(0x8A_61_1C_40))
-                    .text_sm().text_color(rgb(WARN))
-                    .child("类别筛选已关闭：当前模型输出的所有类别都将参与瞄准。"),
-            );
-        }
         rows.push(div().child(list));
 
         let badge = (!classes.is_empty()).then(|| format!("{enabled}/{}", classes.len()));

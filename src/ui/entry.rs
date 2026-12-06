@@ -91,7 +91,7 @@ impl Render for IveApp {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(BG))
+            .bg(rgb(CANVAS))
             .text_color(rgb(TEXT))
             .on_action(|_: &FocusNext, window, _| window.focus_next())
             .on_action(|_: &FocusPrevious, window, _| window.focus_prev())

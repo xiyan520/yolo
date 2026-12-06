@@ -124,6 +124,10 @@ impl Config {
             self.aim_part2_follow = true;
             changed = true;
         }
+        if !self.class_filter_on {
+            self.class_filter_on = true;
+            changed = true;
+        }
         let glass_mode = self.glass_mode.clamp(GLASS_AUTO, GLASS_CUSTOM);
         if glass_mode != self.glass_mode {
             self.glass_mode = glass_mode;

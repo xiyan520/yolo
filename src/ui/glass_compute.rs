@@ -82,10 +82,10 @@ fn average_rgb(a: u32, b: u32) -> u32 {
 fn samples(scene: GlassScene) -> ([u32; 4], f32) {
     match scene {
         GlassScene::Scene => {
-            let at = |t: f32| mix(SCENE, PAPER, t);
+            let at = |t: f32| mix(SCENE, CANVAS, t);
             ([at(0.10), at(0.30), at(0.50), at(0.60)], 0.45)
         }
-        GlassScene::Paper => ([PAPER, SOLID, PANEL_ALT, HOVER], 0.12),
+        GlassScene::Paper => ([CANVAS, PAPER, SOLID, HOVER], 0.12),
         GlassScene::Panel => ([SOLID, PANEL_ALT, HOVER, 0xFFFFFF], 0.05),
     }
 }

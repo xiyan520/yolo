@@ -75,7 +75,6 @@ impl IveApp {
                 "overlay" => cfg.overlay_enabled = !cfg.overlay_enabled,
                 "overlay_only_target" => cfg.overlay_only_target = !cfg.overlay_only_target,
                 "overlay_distance" => cfg.overlay_show_distance = !cfg.overlay_show_distance,
-                "class_filter" => cfg.class_filter_on = !cfg.class_filter_on,
                 "dual_aim" => {
                     cfg.dual_aim = !cfg.dual_aim;
                     cfg.aim_hotkey_cycle = if cfg.dual_aim { 3 } else { 1 };

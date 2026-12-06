@@ -264,8 +264,8 @@ pub struct Config {
     #[serde(rename = "人味步长", default = "defaults::humanize_max_step_default")]
     pub humanize_max_step: i32,
 
-    /// Mirrors `ClassFilterManager.IsFilterEnabled`: when false every class is
-    /// a valid target and the per-class switches are ignored.
+    /// Legacy `ClassFilterManager.IsFilterEnabled` key, kept so old configs
+    /// load. The filter is now always on; `normalize` forces this to true.
     #[serde(rename = "类别筛选启用", default = "defaults::default_true")]
     pub class_filter_on: bool,
 }

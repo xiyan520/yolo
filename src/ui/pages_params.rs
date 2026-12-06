@@ -36,7 +36,6 @@ impl IveApp {
                     false,
                     cx,
                 ),
-                self.toggle_row("类别筛选", "class_filter", self.cfg.class_filter_on, cx),
                 self.slider_row("水平偏移", "offset_x", self.cfg.offset_x as f32, SliderSpec::new(-5.0, 5.0, 1.0, 0, " px"), false, cx),
                 self.slider_row("帧间隔", "frame", self.cfg.frame_interval_ms as f32, SliderSpec::integer(0, 100, " ms"), false, cx),
             ],
@@ -167,11 +166,7 @@ impl IveApp {
             .child(
                 div().grid().grid_cols(if stacked { 2 } else { 4 }).gap_2()
                     .child(metric_tile("推理分辨率", self.resolution_label(status.img_size), ACCENT))
-                    .child(metric_tile(
-                        "类别筛选",
-                        if self.cfg.class_filter_on { "已开启" } else { "已关闭" },
-                        if self.cfg.class_filter_on { OK } else { MUTED },
-                    ))
+                    .child(metric_tile("类别筛选", "固定开启", OK))
                     .child(metric_tile("水平偏移", format!("{} px", self.cfg.offset_x), TEXT))
                     .child(metric_tile("帧间隔", format!("{} ms", self.cfg.frame_interval_ms), TEXT)),
             )

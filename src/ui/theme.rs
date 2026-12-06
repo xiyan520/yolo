@@ -9,6 +9,8 @@
 use gpui::{linear_gradient, rgba, Background};
 
 pub const PAPER: u32 = 0xF3F2ED;
+/// Page canvas: slightly deeper than paper so translucent glass keeps an edge.
+pub const CANVAS: u32 = 0xE9E6DE;
 pub const INK: u32 = 0x202929;
 pub const SCENE: u32 = 0x25414A;
 pub const MIST: u32 = 0xE4EFEB;
@@ -40,11 +42,11 @@ pub const WARN_BG: u32 = 0xF6EEDA;
 pub const DANGER: u32 = 0xA4473F;
 pub const DANGER_BG: u32 = 0xF7E6E3;
 
-/// Deep-sea scene fading into paper; sits behind the floating nav capsule.
+/// Deep-sea scene fading into the page canvas; sits behind the floating nav.
 pub fn scene_backdrop() -> Background {
     linear_gradient(
         180.0,
         gpui::linear_color_stop(rgba((SCENE << 8) | 0xFF), 0.0),
-        gpui::linear_color_stop(rgba((PAPER << 8) | 0xFF), 1.0),
+        gpui::linear_color_stop(rgba((CANVAS << 8) | 0xFF), 1.0),
     )
 }
