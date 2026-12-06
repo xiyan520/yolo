@@ -13,7 +13,7 @@ impl Driver {
 
         if self.rt.overlay_on {
             if self.overlay.is_none() {
-                match Overlay::new(capture_size as i32, capture_size as i32) {
+                match Overlay::new(capture_size as i32, capture_size as i32, self.cfg.disguise) {
                     Ok(o) => self.overlay = Some(o),
                     Err(err) => {
                         crate::logwarn!("[overlay] 创建失败: {err}");

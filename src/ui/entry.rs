@@ -95,6 +95,7 @@ pub fn run(shared: Arc<Shared>) -> anyhow::Result<()> {
         // Top-left, not centred: the capture square is the middle of the screen, and
         // a centred window would be what the model looks at.
         let bounds = Bounds::new(gpui::point(px(40.0), px(40.0)), size(px(1220.0), px(780.0)));
+        let title = crate::disguise::app_title(shared.config().disguise);
         let shared = shared.clone();
         let result = cx.open_window(
             WindowOptions {
@@ -103,7 +104,7 @@ pub fn run(shared: Arc<Shared>) -> anyhow::Result<()> {
                 ..Default::default()
             },
             move |window, cx| {
-                window.set_window_title("IVE · 视觉推理控制台");
+                window.set_window_title(title);
                 cx.new(|cx| IveApp::new(shared.clone(), cx))
             },
         );

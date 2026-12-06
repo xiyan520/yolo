@@ -19,6 +19,19 @@ pub const MOVE_GVINPUT: i32 = 5;
 pub const MOVE_HIDMAESTRO: i32 = 6;
 pub const MOVE_EXTERNAL_HID: i32 = 7;
 
+/// Disguise modes for the main window / overlay title.
+pub const DISGUISE_OFF: i32 = 0;
+pub const DISGUISE_SYSTEM_MONITOR: i32 = 1;
+pub const DISGUISE_RANDOM: i32 = 2;
+
+pub fn disguise_label(mode: i32) -> &'static str {
+    match mode {
+        DISGUISE_SYSTEM_MONITOR => "System Monitor",
+        DISGUISE_RANDOM => "随机辅助工具",
+        _ => "关闭",
+    }
+}
+
 /// Human readable backend name, shared by the engine log and the UI.
 pub fn move_method_label(method: i32) -> &'static str {
     match method {
@@ -195,6 +208,13 @@ pub struct Config {
     pub overlay_opacity: f32,
     #[serde(rename = "显示距离")]
     pub overlay_show_distance: bool,
+    /// 0 = off, 1 = `System Monitor`, 2 = random helper title (original
+    /// `OverlayWindow` title pool).
+    #[serde(rename = "伪装方式", default = "defaults::disguise_default")]
+    pub disguise: i32,
+    /// 只画锁定目标: original `OverlayOnlyTarget`.
+    #[serde(rename = "只画锁定目标", default)]
+    pub overlay_only_target: bool,
 
     // ----- box prediction (overlay only, does not affect aiming) -----------------
     /// 屏幕像素：误差小于它就不再输出，用来压住「已经贴上去之后」的抖动。

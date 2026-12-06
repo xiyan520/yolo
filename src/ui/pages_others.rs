@@ -116,7 +116,20 @@ impl IveApp {
             if self.cfg.overlay_enabled { OK } else { MUTED },
             vec![
                 self.toggle_row("显示叠加方框", "overlay", self.cfg.overlay_enabled, cx),
+                self.toggle_row("只画锁定目标", "overlay_only_target", self.cfg.overlay_only_target, cx),
                 self.toggle_row("显示估算距离", "overlay_distance", self.cfg.overlay_show_distance, cx),
+                self.select_row(
+                    "伪装方式",
+                    "disguise",
+                    self.cfg.disguise,
+                    crate::config::disguise_label(self.cfg.disguise),
+                    vec![
+                        dropdown::SelectOption::new(0, "关闭"),
+                        dropdown::SelectOption::new(1, "System Monitor"),
+                        dropdown::SelectOption::new(2, "随机辅助工具"),
+                    ],
+                    cx,
+                ),
                 self.select_row(
                     "方框样式",
                     "overlay_style",

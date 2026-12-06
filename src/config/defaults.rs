@@ -80,6 +80,8 @@ impl Default for Config {
             overlay_style: 0,
             overlay_opacity: 1.0,
             overlay_show_distance: false,
+            disguise: disguise_default(),
+            overlay_only_target: false,
 
             aim_deadzone: deadzone_default(),
             aim_adsorb: adsorb_default(),
@@ -102,6 +104,10 @@ impl Default for Config {
             humanize_max_step: humanize_max_step_default(),
         }
     }
+}
+
+pub(super) fn disguise_default() -> i32 {
+    1
 }
 
 pub(super) fn kmnet_ms_default() -> i32 {

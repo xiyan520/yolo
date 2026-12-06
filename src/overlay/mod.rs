@@ -71,7 +71,7 @@ pub struct Overlay {
 }
 
 impl Overlay {
-    pub fn new(width: i32, height: i32) -> Result<Self> {
+    pub fn new(width: i32, height: i32, disguise: i32) -> Result<Self> {
         let width = width.max(64);
         let height = height.max(64);
 
@@ -126,6 +126,8 @@ impl Overlay {
 
             crate::winutil::OVERLAY_HWND
                 .store(hwnd.0 as isize, std::sync::atomic::Ordering::Relaxed);
+            // `OverlayWindow.qFtQTsWHsjquNOhztUQTCXOzrOun`: random helper title.
+            crate::disguise::apply_overlay_title(hwnd, disguise);
             let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
 

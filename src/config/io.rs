@@ -76,6 +76,10 @@ impl Config {
             self.move_method = MOVE_SENDINPUT;
             changed = true;
         }
+        if !(DISGUISE_OFF..=DISGUISE_RANDOM).contains(&self.disguise) {
+            self.disguise = DISGUISE_SYSTEM_MONITOR;
+            changed = true;
+        }
         if self.kmnet_ms <= 0 {
             self.kmnet_ms = 10;
             changed = true;

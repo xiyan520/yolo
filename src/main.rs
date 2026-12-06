@@ -17,6 +17,7 @@ mod classes;
 mod config;
 mod detector;
 mod diagnose;
+mod disguise;
 mod engine;
 mod file_io;
 mod input;
@@ -104,6 +105,10 @@ fn run() -> Result<()> {
     let cfg_path = Config::path();
     let mut cfg = Config::load_or_create(&cfg_path);
     crate::logln!("[config] {}", cfg_path.display());
+    if cfg.disguise != crate::config::DISGUISE_OFF {
+        crate::disguise::hide_thread_from_debugger();
+        crate::logln!("[disguise] 当前线程已设置 ThreadHideFromDebugger(17)");
+    }
 
     let mut store = ModelStore::load();
     // Embedded models: 三角洲 (`sjz1`, extracted from IVE.exe) and the YOLO26m

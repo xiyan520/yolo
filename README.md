@@ -15,6 +15,7 @@ Windows 上的实时视觉目标检测与瞄准辅助引擎。Rust 编写，ONNX
 - **瞄准**：部位瞄准点、水平偏移、贴边修正、收敛比档位、弧线路径、拟人化、单帧步长；不足 1 count 的余量跨帧保留。
 - **输出**：Win32、G HUB、KMBox、MAKCU、GVInput、HIDMaestro、外部 HID 七种鼠标后端；压枪、自动扳机。
 - **界面**：GPUI 控制台，包含模型库、推理设置、参数设置、其他设置、运行日志五个页面。
+- **伪装**：`System Monitor` / 随机辅助工具窗口标题、`ThreadHideFromDebugger`、只画锁定目标、`WDA_EXCLUDEFROMCAPTURE` 反截图/防录制。
 - **模型库**：`%APPDATA%\DesktopHelper\Models` + `models.json`；支持导入、扫描、删除、ONNX 元数据类别名和每模型类别开关。
 - **诊断**：`--replay` 离线截图、`IVE_*` 环境变量、文件日志与界面日志页。
 
@@ -130,6 +131,24 @@ cargo build --release --locked
 
 KMBox / MAKCU 的每步时间预算由 `kmnetms` 控制（默认 10 ms）。后端在设备暂时不可用时按原版回退到 Win32，并继续重试；模式 7 找不到设备、模式 6 始终不可用时，启动阶段回退到 GVInput（若存在）或 Win32。
 
+## 伪装与反截图
+
+`伪装方式`（配置键同名）控制主窗口和叠加层的标题：
+
+| 值 | 行为 |
+| --- | --- |
+| 0 | 关闭：主窗口 `IVE · 视觉推理控制台`，叠加层 `IVE Overlay` |
+| 1 | `System Monitor`（原版 UI 使用的主题名） |
+| 2 | 每次创建窗口时从原版标题池随机取一个：`Helper Tool` / `System Monitor` / `Display Helper` / `Color Adjuster` / `Screen Overlay` / `Monitor Tool` |
+
+原版 `OverlayWindow` 还会用 `user32!SetClassName` 把窗口类改成 `Static` / `Button` / `Edit` / `ScrollBar` / `ToolTip` 之一；user32 并没有这个导出，调用会抛异常并被静默吞掉，所以窗口类实际从未改变。本项目保留这份名单作为逆向记录，不重复这个无效调用。
+
+叠加层窗口沿用原版的扩展样式：`WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`（0x80000 | 0x20 | 0x80 | 0x8000000），因此不出现在任务栏 / Alt-Tab，也不接收鼠标。原版 `ProcessHider` 在当前线程调用 `NtSetInformationThread(ThreadHideFromDebugger = 17)`；伪装方式非 0 时同样执行。
+
+反截图/防录制：原版核心把 `反截图` 和 `防录制` 强制为 `true`，本实现对自身所有顶层窗口调用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`，截图和录制都不会包含主界面或叠加层。
+
+`只画锁定目标`（配置键同名，默认关）只绘制当前锁定目标，未锁定时不画任何方框；FOV 圆和瞄准点不受影响。
+
 ## 模型库
 
 模型库目录：`%APPDATA%\DesktopHelper\Models`，索引文件 `models.json`。
@@ -174,7 +193,7 @@ KMBox / MAKCU 的每步时间预算由 `kmnetms` 控制（默认 10 ms）。后�
 | 热键 | `自瞄热键1..3`、`扳机热键`、`压枪热键`、`F4热键`、`F9热键`、`F10热键` |
 | 推理 | `置信度`、`截屏方式`、`捕获倍率`、`推理方式`、`GPU设备索引`、`当前模型`、`图像尺寸`、`帧间隔` |
 | 输出 | `移动方式`、`Win32输出`、`kmnetms`、`kmnetip`、`kmnetport`、`kmnetuuid`、`makcuComPort`、`开启压枪`、`压枪强度`、`扳机模式`、`狙击扳机延时` |
-| 叠加层 | `透视开`、`方框目标颜色`、`方框普通颜色`、`方框线条粗细`、`方框样式`、`方框透明度`、`显示距离` |
+| 叠加层 | `透视开`、`方框目标颜色`、`方框普通颜色`、`方框线条粗细`、`方框样式`、`方框透明度`、`显示距离`、`伪装方式`、`只画锁定目标` |
 | 类别 | `类别筛选`、`类别筛选启用` |
 
 几个关键行为：

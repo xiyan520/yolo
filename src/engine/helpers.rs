@@ -198,9 +198,11 @@ pub(super) fn build_overlay_boxes(
     _img_size: usize,
     anchor: &Anchor,
 ) -> Vec<OverlayBox> {
+    let only_target = cfg.overlay_only_target;
     predictions
         .iter()
         .enumerate()
+        .filter(move |(i, _)| !only_target || Some(*i) == target)
         .map(|(i, p)| {
             let rect = smoothed
                 .get(i)
@@ -260,6 +262,30 @@ mod tests {
         assert!((confidence_scale(24.0) - 0.70).abs() < 1e-6);
         assert!((confidence_scale(12.0) - 0.55).abs() < 1e-6);
         assert_eq!(confidence_scale(8.0), 0.55);
+    }
+
+    #[test]
+    fn only_target_filters_the_overlay_to_the_locked_box() {
+        let mut cfg = Config::default();
+        let boxes = [
+            pred(0, 10.0, 10.0, 30.0, 60.0),
+            pred(0, 80.0, 10.0, 100.0, 60.0),
+        ];
+        let smoothed = [];
+        let anchor = Anchor {
+            hwnd: None,
+            center: (0, 0),
+            size: (1920, 1080),
+            lost_reported: false,
+        };
+        let all = build_overlay_boxes(&cfg, &boxes, &smoothed, Some(1), 320, &anchor);
+        assert_eq!(all.len(), 2);
+        cfg.overlay_only_target = true;
+        let only = build_overlay_boxes(&cfg, &boxes, &smoothed, Some(1), 320, &anchor);
+        assert_eq!(only.len(), 1);
+        assert!(only[0].is_target);
+        let none = build_overlay_boxes(&cfg, &boxes, &smoothed, None, 320, &anchor);
+        assert!(none.is_empty());
     }
 
     #[test]

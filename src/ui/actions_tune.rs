@@ -104,6 +104,7 @@ impl IveApp {
                     }
                 }
                 "move" => cfg.move_method = value.clamp(1, 7),
+                "disguise" => cfg.disguise = value.clamp(0, 2),
                 "aim_mode" => cfg.aim_mode = value.clamp(0, 1),
                 "aim_hotkey_cycle" => cfg.aim_hotkey_cycle = value.clamp(1, 3),
                 "trigger_mode" => cfg.trigger_mode = value.clamp(0, 2),
@@ -128,6 +129,9 @@ impl IveApp {
             false,
             cx,
         );
+        if field == "disguise" {
+            crate::disguise::retitle(value.clamp(0, 2));
+        }
     }
 
     pub(super) fn toggle_bool(&mut self, field: &'static str, cx: &mut Context<Self>) {
@@ -152,6 +156,7 @@ impl IveApp {
             |cfg| match field {
                 "recoil" => cfg.recoil_enabled = !cfg.recoil_enabled,
                 "overlay" => cfg.overlay_enabled = !cfg.overlay_enabled,
+                "overlay_only_target" => cfg.overlay_only_target = !cfg.overlay_only_target,
                 "overlay_distance" => cfg.overlay_show_distance = !cfg.overlay_show_distance,
                 "class_filter" => cfg.class_filter_on = !cfg.class_filter_on,
                 "dual_aim" => {
