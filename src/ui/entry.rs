@@ -26,6 +26,7 @@ impl Render for IveApp {
         // 引擎侧热键（部位上/下、偏移左/右、速度、压枪、叠加层）会把结果写回 `Shared`，
         // 面板以它为准：每帧同步一次，避免用上一帧的旧值把实机刚调出来的设置盖回去。
         self.cfg = self.shared.config();
+        self.sync_glass(window, cx);
 
         // Move keyboard focus into the modal once, after it has been opened.
         if self.focus_modal && self.model_editor.is_some() {

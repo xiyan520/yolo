@@ -6,7 +6,7 @@
 //! built from translucent fills, 1 px glint edges and a gradient scene band —
 //! the documented degradation of the reference's refraction effect.
 
-use gpui::{linear_gradient, rgba, Background, Rgba};
+use gpui::{linear_gradient, rgba, Background};
 
 pub const PAPER: u32 = 0xF3F2ED;
 pub const INK: u32 = 0x202929;
@@ -39,31 +39,6 @@ pub const WARN: u32 = 0x8A611C;
 pub const WARN_BG: u32 = 0xF6EEDA;
 pub const DANGER: u32 = 0xA4473F;
 pub const DANGER_BG: u32 = 0xF7E6E3;
-
-/// Clear glass: white at 12 % over the scene.
-pub fn glass_clear() -> Rgba {
-    rgba(0xFF_FF_FF_1F)
-}
-
-/// Tinted glass: `#EFF5F2` at 86 %.
-pub fn glass_tint() -> Rgba {
-    rgba(0xEF_F5_F2_DB)
-}
-
-/// 1 px glint edge on top of glass.
-pub fn glint_edge() -> Rgba {
-    rgba(0xFF_FF_FF_5C)
-}
-
-/// Translucent white used for "clear glass" buttons on solid cards.
-pub fn button_glass() -> Rgba {
-    rgba(0xFF_FF_FF_CC)
-}
-
-/// Light mist text on the dark scene band.
-pub fn on_scene() -> Rgba {
-    rgba(0xE4_EF_EB_FF)
-}
 
 /// Deep-sea scene fading into paper; sits behind the floating nav capsule.
 pub fn scene_backdrop() -> Background {

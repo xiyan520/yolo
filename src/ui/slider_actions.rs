@@ -22,6 +22,7 @@ impl IveApp {
 
     fn config_set_number(&mut self, field: &'static str, value: f32, cx: &mut Context<Self>) {
         let i = value.round() as i32;
+        let mut entered_custom = false;
         self.edit_settings(
             |cfg| match field {
                 "image_size" => cfg.image_size = i,
@@ -75,11 +76,28 @@ impl IveApp {
                 "kmnet_ms" => cfg.kmnet_ms = i,
                 "kmnet_port" => cfg.kmnet_port = i,
                 "makcu_com" => cfg.makcu_com_port = i,
+                "glass_env" | "glass_contrast" | "glass_opacity" | "glass_tint"
+                | "glass_highlight" | "glass_shadow" => {
+                    entered_custom = cfg.glass_mode != crate::config::GLASS_CUSTOM;
+                    cfg.glass_mode = crate::config::GLASS_CUSTOM;
+                    match field {
+                        "glass_env" => cfg.glass_env = i,
+                        "glass_contrast" => cfg.glass_contrast = i,
+                        "glass_opacity" => cfg.glass_opacity = i,
+                        "glass_tint" => cfg.glass_tint = i,
+                        "glass_highlight" => cfg.glass_highlight = i,
+                        _ => cfg.glass_shadow = i,
+                    }
+                }
+                "glass_transition" => cfg.glass_transition = i,
                 _ => {}
             },
             false,
             cx,
         );
+        if entered_custom {
+            self.note("已进入自定义材质模式", false, cx);
+        }
     }
 
     fn modal_set_number(&mut self, field: &'static str, value: f32, cx: &mut Context<Self>) {

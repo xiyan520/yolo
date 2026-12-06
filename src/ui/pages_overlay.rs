@@ -69,8 +69,9 @@ impl IveApp {
             ],
         );
 
+        let glass = self.glass_card(cx);
         let left = vec![overlay_card, color_card];
-        let right = vec![disguise_card];
+        let right = vec![disguise_card, glass];
         let columns = self.split_columns(left, right, stacked);
         let content = div().flex().flex_col().gap_6().child(columns);
         self.card_page("overlay-scroll", content).into_any_element()

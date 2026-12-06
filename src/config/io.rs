@@ -124,6 +124,26 @@ impl Config {
             self.aim_part2_follow = true;
             changed = true;
         }
+        let glass_mode = self.glass_mode.clamp(GLASS_AUTO, GLASS_CUSTOM);
+        if glass_mode != self.glass_mode {
+            self.glass_mode = glass_mode;
+            changed = true;
+        }
+        for (value, min, max) in [
+            (&mut self.glass_env, 0, 100),
+            (&mut self.glass_contrast, 0, 100),
+            (&mut self.glass_opacity, 10, 100),
+            (&mut self.glass_tint, 0, 100),
+            (&mut self.glass_highlight, 0, 100),
+            (&mut self.glass_shadow, 0, 100),
+            (&mut self.glass_transition, 180, 420),
+        ] {
+            let clamped = (*value).clamp(min, max);
+            if clamped != *value {
+                *value = clamped;
+                changed = true;
+            }
+        }
         let adsorb = self.aim_adsorb.clamp(0, 100);
         if adsorb != self.aim_adsorb {
             self.aim_adsorb = adsorb;

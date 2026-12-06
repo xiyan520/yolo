@@ -82,6 +82,14 @@ impl Default for Config {
             overlay_show_distance: false,
             disguise: disguise_default(),
             overlay_only_target: false,
+            glass_mode: GLASS_AUTO,
+            glass_env: GLASS_ENV_DEFAULT,
+            glass_contrast: GLASS_CONTRAST_DEFAULT,
+            glass_opacity: GLASS_OPACITY_DEFAULT,
+            glass_tint: GLASS_TINT_DEFAULT,
+            glass_highlight: GLASS_HIGHLIGHT_DEFAULT,
+            glass_shadow: GLASS_SHADOW_DEFAULT,
+            glass_transition: GLASS_TRANSITION_DEFAULT,
 
             aim_deadzone: deadzone_default(),
             aim_adsorb: adsorb_default(),
@@ -124,6 +132,28 @@ pub(super) fn kmnet_port_default() -> i32 {
 
 pub(super) fn kmnet_uuid_default() -> String {
     "529C5C53".to_string()
+}
+
+pub(super) fn glass_env_default() -> i32 {
+    GLASS_ENV_DEFAULT
+}
+pub(super) fn glass_contrast_default() -> i32 {
+    GLASS_CONTRAST_DEFAULT
+}
+pub(super) fn glass_opacity_default() -> i32 {
+    GLASS_OPACITY_DEFAULT
+}
+pub(super) fn glass_tint_default() -> i32 {
+    GLASS_TINT_DEFAULT
+}
+pub(super) fn glass_highlight_default() -> i32 {
+    GLASS_HIGHLIGHT_DEFAULT
+}
+pub(super) fn glass_shadow_default() -> i32 {
+    GLASS_SHADOW_DEFAULT
+}
+pub(super) fn glass_transition_default() -> i32 {
+    GLASS_TRANSITION_DEFAULT
 }
 
 pub(super) fn makcu_com_port_default() -> i32 {

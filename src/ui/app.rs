@@ -53,6 +53,8 @@ pub struct IveApp {
     pub(super) focus_modal: bool,
     /// Live slider preview; committed to config on release.
     pub(super) slider_drag: Option<super::slider_spec::SliderDrag>,
+    /// Per-surface adaptive glass tokens and their transition state.
+    pub(super) glass: std::cell::RefCell<super::glass_runtime::GlassEngine>,
 }
 
 impl IveApp {
@@ -130,6 +132,7 @@ impl IveApp {
             modal_focus: cx.focus_handle(),
             focus_modal: false,
             slider_drag: None,
+            glass: super::glass_runtime::engine(),
         }
     }
 

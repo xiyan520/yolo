@@ -14,19 +14,20 @@ impl IveApp {
     where
         F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     {
+        let mat = self.glass_material(super::glass::GlassScene::Panel);
         div()
             .id(id.into())
             .tab_stop(true)
             .focusable()
             .flex().items_center().justify_center()
             .min_h(px(34.0)).px_4().rounded_full()
-            .border_1().border_color(rgba(0x55_7B_79_40))
-            .bg(button_glass()).text_color(rgb(TEXT)).text_sm()
+            .border_1().border_color(mat.edge)
+            .bg(mat.fill).text_color(mat.text).text_sm()
             .cursor_pointer()
             .child(label.into())
-            .hover(|style| style.bg(rgba(0xFF_FF_FF_FF)).border_color(rgb(ACCENT)))
+            .hover(|style| style.bg(mat.fill_hover).border_color(mat.focus))
             .active(|style| style.opacity(0.82))
-            .focus(|style| style.border_2().border_color(rgb(FOCUS)))
+            .focus(|style| style.border_2().border_color(mat.focus))
             .on_click(handler)
     }
 

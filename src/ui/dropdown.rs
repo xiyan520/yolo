@@ -33,6 +33,7 @@ impl IveApp {
         cx: &mut Context<Self>,
     ) -> Div {
         let open = self.open_dropdown == Some(field);
+        let mat = self.glass_material(super::glass::GlassScene::Panel);
         let id_prefix = if is_modal { "modal-select" } else { "select" };
         let key_options = options.clone();
         let click_options = options.clone();
@@ -59,20 +60,20 @@ impl IveApp {
             .px_3()
             .rounded_full()
             .border_1()
-            .border_color(rgba(if open { 0x55_7B_79_FF } else { 0x55_7B_79_40 }))
-            .bg(if open { rgb(PANEL_ALT) } else { button_glass() })
+            .border_color(if open { mat.focus } else { mat.edge })
+            .bg(if open { rgba(0xF0_EF_E9_FF) } else { mat.fill })
             .cursor_pointer()
             .hover(|s| {
                 s.bg(rgba(0xFF_FF_FF_FF))
                     .border_color(rgb(if open { ACCENT } else { BORDER_STRONG }))
             })
-            .focus(|s| s.border_2().border_color(rgb(ACCENT)))
+            .focus(|s| s.border_2().border_color(mat.focus))
             .child(
                 div()
                     .flex_1()
                     .min_w(px(0.0))
                     .text_sm()
-                    .text_color(rgb(TEXT))
+                    .text_color(mat.text)
                     .truncate()
                     .child(current_label.into()),
             )
@@ -80,7 +81,7 @@ impl IveApp {
                 div()
                     .text_xs()
                     .flex_shrink_0()
-                    .text_color(rgb(if open { ACCENT } else { MUTED }))
+                    .text_color(if open { mat.focus } else { mat.icon })
                     .child(if open { "▲" } else { "▼" }),
             )
             .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |this, _: &gpui::MouseDownEvent, window, cx| {

@@ -33,16 +33,17 @@ impl IveApp {
         badge_color: u32,
         rows: Vec<Div>,
     ) -> Div {
+        let mat = self.glass_material(super::glass::GlassScene::Paper);
         div()
             .flex().flex_col().gap_2().p_6().rounded_3xl()
-            .bg(rgb(PANEL)).border_1().border_color(rgba(0x20_29_29_12))
-            .shadow_sm()
+            .bg(mat.fill).border_1().border_color(mat.edge)
+            .shadow(mat.shadows())
             .child(
                 div().flex().flex_row().items_center().justify_between().pb_2()
                     .child(
                         div().flex().flex_row().items_center().gap_2p5()
                             .child(div().w(px(3.0)).h(px(14.0)).rounded_full().bg(rgb(ACCENT)))
-                            .child(div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(title)),
+                            .child(div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(mat.text).child(title)),
                     )
                     .when_some(badge, |header, text| {
                         header.child(
@@ -52,7 +53,7 @@ impl IveApp {
                         )
                     }),
             )
-            .child(div().h(px(1.0)).w_full().bg(rgba(0x20_29_29_10)).mb_1())
+            .child(div().h(px(1.0)).w_full().bg(mat.edge).mb_1())
             .children(rows)
     }
 

@@ -25,6 +25,9 @@ impl IveApp {
                 "predict_mode" => cfg.predict_mode = value.clamp(0, 3),
                 "switch_mode" => cfg.switch_mode = value.clamp(0, 3),
                 "overlay_style" => cfg.overlay_style = value.clamp(0, 2),
+                "glass_mode" => {
+                    cfg.glass_mode = value.clamp(crate::config::GLASS_AUTO, crate::config::GLASS_CUSTOM)
+                }
                 "gpu" => {
                     let count = crate::backend::cached().gpus.len().max(1) as i32;
                     cfg.gpu_index = value.clamp(0, count - 1);

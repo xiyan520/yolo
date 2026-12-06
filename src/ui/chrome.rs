@@ -50,6 +50,7 @@ impl IveApp {
     /// Floating glass navigation capsule (60 px, 44 px hit targets).
     pub(super) fn nav_bar(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let model_count = with_store(&self.shared, |store| store.entries().len()).unwrap_or(0);
+        let mat = self.glass_material(super::glass::GlassScene::Scene);
 
         let mut tabs = div().flex().flex_row().items_center().gap_1();
         for page in Page::ALL {
@@ -68,14 +69,12 @@ impl IveApp {
                     .h(px(44.0)).px(if compact { px(8.0) } else { px(12.0) }).rounded_full()
                     .border_1()
                     .border_color(rgba(0xFF_FF_FF_00))
-                    .bg(if active { glass_tint() } else { rgba(0xFF_FF_FF_00) })
-                    .text_color(if active { rgb(INK) } else { on_scene() })
+                    .bg(if active { mat.pill } else { rgba(0xFF_FF_FF_00) })
+                    .text_color(if active { rgb(mat.pill_text) } else { mat.text })
                     .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
                     .text_sm().cursor_pointer()
-                    .focus(|style| style.border_2().border_color(rgb(FOCUS)))
-                    .hover(|style| {
-                        style.bg(if active { glass_tint() } else { rgba(0xFF_FF_FF_14) })
-                    })
+                    .focus(|style| style.border_2().border_color(mat.focus))
+                    .hover(|style| style.bg(if active { mat.pill } else { mat.hover }))
                     .active(|style| style.opacity(0.82))
                     .child(label)
                     .when_some(badge, |row, _| {
@@ -103,11 +102,11 @@ impl IveApp {
                 .flex().flex_col().gap_0p5().flex_shrink_0().pl_2()
                 .window_control_area(WindowControlArea::Drag)
                 .child(
-                    div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(rgb(GLINT))
+                    div().text_base().font_weight(FontWeight::SEMIBOLD).text_color(mat.text)
                         .child(crate::disguise::brand(self.cfg.disguise)),
                 )
                 .child(
-                    div().text_xs().text_color(on_scene())
+                    div().text_xs().text_color(mat.icon)
                         .child(crate::disguise::brand_subtitle(self.cfg.disguise)),
                 )
         };
@@ -123,9 +122,9 @@ impl IveApp {
                     .flex().flex_row().items_center().gap_2p5()
                     .w_full().max_w(px(1120.0)).h(px(60.0)).px_3()
                     .rounded_full()
-                    .bg(glass_clear())
-                    .border_1().border_color(glint_edge())
-                    .shadow_md()
+                    .bg(mat.fill)
+                    .border_1().border_color(mat.edge)
+                    .shadow(mat.shadows())
                     .child(brand)
                     .child(drag_rail())
                     .child(tabs)

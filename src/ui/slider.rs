@@ -30,6 +30,7 @@ impl IveApp {
         let editing = self.editing == Some(field);
         let error = if editing { self.edit_error.clone() } else { None };
         let edit_text = if editing { self.edit_buffer.clone() } else { String::new() };
+        let mat = self.glass_material(super::glass::GlassScene::Panel);
         let focus = self.focus_for(field, cx);
         let click_focus = focus.clone();
         let bounds = Rc::new(Cell::new(None::<Bounds<Pixels>>));
@@ -42,17 +43,17 @@ impl IveApp {
             .flex().flex_row().items_center().justify_end().gap_1()
             .min_w(px(96.0)).h(px(30.0)).px_2p5().rounded_full()
             .border_1()
-            .border_color(rgba(if error.is_some() {
-                0xA4_47_3F_FF
+            .border_color(if error.is_some() {
+                rgba(0xA4_47_3F_FF)
             } else if editing {
-                0x55_7B_79_FF
+                mat.focus
             } else {
-                0x55_7B_79_40
-            }))
-            .bg(if editing { rgba(0xFF_FF_FF_FF) } else { button_glass() })
-            .focus(|s| s.border_2().border_color(rgb(FOCUS)))
+                mat.edge
+            })
+            .bg(if editing { rgba(0xFF_FF_FF_FF) } else { mat.fill })
+            .focus(|s| s.border_2().border_color(mat.focus))
             .hover(|s| s.border_color(rgb(BORDER_STRONG)))
-            .text_sm().text_color(rgb(if editing { TEXT } else { MUTED }))
+            .text_sm().text_color(if editing { mat.text } else { mat.icon })
             .cursor_pointer()
             .child(
                 div().flex_1().min_w(px(0.0)).truncate().text_right()

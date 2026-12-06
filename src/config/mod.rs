@@ -10,45 +10,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-/// Mouse output backends. Mirrors the original `InputMethod` enum / `移动方式`.
-pub const MOVE_SENDINPUT: i32 = 1;
-pub const MOVE_GHUB: i32 = 2;
-pub const MOVE_KMBOX: i32 = 3;
-pub const MOVE_MAKCU: i32 = 4;
-pub const MOVE_GVINPUT: i32 = 5;
-pub const MOVE_HIDMAESTRO: i32 = 6;
-pub const MOVE_EXTERNAL_HID: i32 = 7;
-
-/// Disguise modes for the main window / overlay title.
-pub const DISGUISE_OFF: i32 = 0;
-pub const DISGUISE_SYSTEM_MONITOR: i32 = 1;
-pub const DISGUISE_RANDOM: i32 = 2;
-
-pub fn disguise_label(mode: i32) -> &'static str {
-    match mode {
-        DISGUISE_SYSTEM_MONITOR => "System Monitor",
-        DISGUISE_RANDOM => "随机辅助工具",
-        _ => "关闭",
-    }
-}
-
-/// Human readable backend name, shared by the engine log and the UI.
-pub fn move_method_label(method: i32) -> &'static str {
-    match method {
-        MOVE_GHUB => "G HUB",
-        MOVE_KMBOX => "KMBox",
-        MOVE_MAKCU => "MAKCU",
-        MOVE_GVINPUT => "GVInput",
-        MOVE_HIDMAESTRO => "HIDMaestro",
-        MOVE_EXTERNAL_HID => "外部 HID",
-        _ => "Win32",
-    }
-}
-
-/// Inference backends. Mirrors `推理方式`.
-pub const DEVICE_CPU: i32 = 0;
-pub const DEVICE_DML: i32 = 1;
-pub const DEVICE_TENSORRT: i32 = 3;
+mod labels;
+pub use labels::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -215,6 +178,32 @@ pub struct Config {
     /// 只画锁定目标: original `OverlayOnlyTarget`.
     #[serde(rename = "只画锁定目标", default)]
     pub overlay_only_target: bool,
+
+    // ----- adaptive glass -------------------------------------------------------
+    /// 0 自动 / 1 清透 / 2 染色 / 3 磨砂 / 4 实心 / 5 自定义。
+    #[serde(rename = "玻璃模式", default)]
+    pub glass_mode: i32,
+    /// 环境色继承强度（%）。
+    #[serde(rename = "玻璃环境继承", default = "defaults::glass_env_default")]
+    pub glass_env: i32,
+    /// 自动对比度增强强度（%）。
+    #[serde(rename = "玻璃对比增强", default = "defaults::glass_contrast_default")]
+    pub glass_contrast: i32,
+    /// 自定义模式表面不透明度（%）。
+    #[serde(rename = "玻璃透明度", default = "defaults::glass_opacity_default")]
+    pub glass_opacity: i32,
+    /// 表面染色浓度（%），仅自定义模式使用。
+    #[serde(rename = "玻璃染色浓度", default = "defaults::glass_tint_default")]
+    pub glass_tint: i32,
+    /// 边缘高光强度（%）。
+    #[serde(rename = "玻璃边缘高光", default = "defaults::glass_highlight_default")]
+    pub glass_highlight: i32,
+    /// 外部阴影强度（%）。
+    #[serde(rename = "玻璃阴影", default = "defaults::glass_shadow_default")]
+    pub glass_shadow: i32,
+    /// 材质过渡时长（ms）。
+    #[serde(rename = "玻璃过渡", default = "defaults::glass_transition_default")]
+    pub glass_transition: i32,
 
     // ----- box prediction (overlay only, does not affect aiming) -----------------
     /// 屏幕像素：误差小于它就不再输出，用来压住「已经贴上去之后」的抖动。
