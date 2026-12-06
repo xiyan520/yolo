@@ -1,6 +1,9 @@
+use gpui::AnimationExt;
+
 use super::*;
 
-use super::widgets::step_control;
+use super::motion;
+use super::widgets::{loading_dot, step_control};
 
 fn modal_row(label: &'static str, ctrl: impl IntoElement) -> Div {
     div()
@@ -102,6 +105,7 @@ impl IveApp {
 
         let dialog = div()
             .id("model-modal-card")
+            .track_focus(&self.modal_focus)
             .occlude()
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .flex().flex_col().w(px(520.0)).max_w(px(620.0)).rounded_3xl()
@@ -122,25 +126,50 @@ impl IveApp {
                         .text_xs().text_color(rgb(DANGER)).child(err.clone()),
                 )
             })
-            .child(
+            .child({
+                let cancel = self.button(
+                    "modal-cancel",
+                    if self.discard_armed { "再次点击放弃" } else { "取消" },
+                    cx.listener(|this, _: &ClickEvent, _w, cx| this.close_model_editor(cx)),
+                );
+                let cancel = if self.discard_armed {
+                    cancel.border_color(rgb(DANGER)).text_color(rgb(DANGER))
+                } else {
+                    cancel
+                };
+                let cancel = if ed.saving { cancel.opacity(0.6) } else { cancel };
+                let save = self.primary_button(
+                    "modal-save",
+                    if ed.saving { "正在校验保存…" } else { "保存参数" },
+                    cx.listener(|this, _: &ClickEvent, _w, cx| this.save_model_editor(cx)),
+                );
+                let save = if ed.saving { save.opacity(0.6) } else { save };
+
                 div().flex().flex_row().items_center().justify_end().gap_2().px_5().py_3()
                     .bg(rgb(SIDEBAR)).border_t_1().border_color(rgb(BORDER))
-                    .child(self.button("modal-cancel", "取消", cx.listener(|this, _: &ClickEvent, _w, cx| this.close_model_editor(cx))))
-                    .child(self.primary_button(
-                        "modal-save",
-                        if ed.saving { "正在校验保存…" } else { "保存参数" },
-                        cx.listener(|this, _: &ClickEvent, _w, cx| this.save_model_editor(cx)),
-                    )),
-            );
+                    .when(ed.saving, |row| row.child(loading_dot("modal-save")))
+                    .child(cancel)
+                    .child(save)
+            });
 
-        div()
+        let root = div()
             .id("model-modal-backdrop")
             .occlude()
             .absolute().top_0().left_0().right_0().bottom_0()
             .flex().items_center().justify_center().p_6()
             .bg(gpui::rgba(0x05070bcc))
             .on_click(cx.listener(|this, _: &ClickEvent, _w, cx| this.close_model_editor(cx)))
-            .child(dialog)
+            .child(dialog);
+
+        if motion::on() {
+            root.with_animation(
+                gpui::ElementId::Name("model-modal".into()),
+                motion::enter(motion::NORMAL_MS),
+                |root, delta| root.opacity(delta),
+            )
             .into_any_element()
+        } else {
+            root.into_any_element()
+        }
     }
 }

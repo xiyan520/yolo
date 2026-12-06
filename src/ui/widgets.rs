@@ -1,4 +1,8 @@
+use gpui::AnimationExt;
+
 use super::*;
+
+use super::motion;
 
 /// 加减步进器：页面内步进与模型弹窗共用的唯一实现。
 pub(super) fn step_control(
@@ -17,6 +21,7 @@ pub(super) fn step_control(
         div()
             .id(SharedString::from(id))
             .tab_stop(true)
+            .focusable()
             .flex().items_center().justify_center()
             .w(px(32.0)).h(px(32.0)).rounded_full()
             .text_base().text_color(rgb(TEXT)).cursor_pointer()
@@ -61,6 +66,7 @@ impl IveApp {
         div()
             .id(id.into())
             .tab_stop(true)
+            .focusable()
             .flex().items_center().justify_center()
             .min_h(px(34.0)).px_4().rounded_full()
             .border_1().border_color(rgba(0x55_7B_79_40))
@@ -85,6 +91,7 @@ impl IveApp {
         div()
             .id(id.into())
             .tab_stop(true)
+            .focusable()
             .flex().items_center().justify_center()
             .min_h(px(34.0)).px_4().rounded_full()
             .border_1().border_color(rgb(ACCENT))
@@ -110,6 +117,7 @@ impl IveApp {
         div()
             .id(id.into())
             .tab_stop(true)
+            .focusable()
             .flex().items_center().justify_center().gap_1p5()
             .min_h(px(34.0)).px_4().rounded_full()
             .border_1().border_color(rgba(0xA4_47_3F_66))
@@ -223,6 +231,7 @@ impl IveApp {
             div()
                 .id(SharedString::from(format!("toggle-{field}")))
                 .tab_stop(true)
+                .focusable()
                 .flex().flex_row().items_center().gap_2().cursor_pointer()
                 .h(px(34.0))
                 .border_1().border_color(rgba(0x00_00_00_00)).rounded_full()
@@ -255,5 +264,20 @@ impl IveApp {
                     this.toggle_bool(field, cx);
                 })),
         )
+    }
+}
+
+/// Soft pulsing dot for real running jobs (file dialogs, model probing, save).
+pub(super) fn loading_dot(id: &'static str) -> gpui::AnyElement {
+    let dot = div().size(px(6.0)).rounded_full().bg(rgb(ACCENT));
+    if motion::on() {
+        dot.with_animation(
+            gpui::ElementId::Name(format!("pulse-{id}").into()),
+            motion::pulse(),
+            |dot, delta| dot.opacity(delta),
+        )
+        .into_any_element()
+    } else {
+        dot.into_any_element()
     }
 }

@@ -1,69 +1,10 @@
 use super::*;
 
-#[derive(Clone)]
-pub(super) struct SelectOption {
-    pub(super) value: i32,
-    pub(super) label: SharedString,
-    pub(super) detail: Option<SharedString>,
-    pub(super) disabled: bool,
-}
+use gpui::AnimationExt;
 
-impl SelectOption {
-    pub(super) fn new(value: i32, label: impl Into<SharedString>) -> Self {
-        Self {
-            value,
-            label: label.into(),
-            detail: None,
-            disabled: false,
-        }
-    }
+use super::motion;
 
-    pub(super) fn with_detail(
-        value: i32,
-        label: impl Into<SharedString>,
-        detail: impl Into<SharedString>,
-        disabled: bool,
-    ) -> Self {
-        Self {
-            value,
-            label: label.into(),
-            detail: Some(detail.into()),
-            disabled,
-        }
-    }
-}
-
-pub(super) const SCALE_STEPS: &[(i32, f32, &str)] = &[
-    (10, 1.0, "1.0x（原版视野）"),
-    (15, 1.5, "1.5x 视野"),
-    (20, 2.0, "2.0x 视野"),
-    (30, 3.0, "3.0x 视野"),
-    (40, 4.0, "4.0x 视野"),
-    (60, 6.0, "6.0x 视野"),
-];
-
-pub(super) fn scale_value(scale: f32) -> i32 {
-    SCALE_STEPS
-        .iter()
-        .find(|(_, v, _)| (*v - scale).abs() < 0.01)
-        .map(|(id, _, _)| *id)
-        .unwrap_or((scale * 10.0).round() as i32)
-}
-
-pub(super) fn scale_label(scale: f32) -> String {
-    if (scale - 1.0).abs() < 0.01 {
-        "1.0x（原版视野）".to_string()
-    } else {
-        format!("{:.1}x 视野", scale)
-    }
-}
-
-pub(super) fn scale_options() -> Vec<SelectOption> {
-    SCALE_STEPS
-        .iter()
-        .map(|(id, _, label)| SelectOption::new(*id, *label))
-        .collect()
-}
+pub(super) use super::select::*;
 
 impl IveApp {
     pub(super) fn select_row(
@@ -93,10 +34,20 @@ impl IveApp {
     ) -> Div {
         let open = self.open_dropdown == Some(field);
         let id_prefix = if is_modal { "modal-select" } else { "select" };
+        let key_options = options.clone();
+        let click_options = options.clone();
+        let focus = {
+            let mut map = self.dropdown_focus.borrow_mut();
+            map.entry(field)
+                .or_insert_with(|| cx.focus_handle())
+                .clone()
+        };
+        let click_focus = focus.clone();
 
         let trigger = div()
             .id(SharedString::from(format!("{id_prefix}-{field}")))
             .tab_stop(true)
+            .track_focus(&focus)
             .flex()
             .flex_row()
             .items_center()
@@ -132,17 +83,24 @@ impl IveApp {
                     .text_color(rgb(if open { ACCENT } else { MUTED }))
                     .child(if open { "▲" } else { "▼" }),
             )
-            .on_click(cx.listener(move |this, _: &ClickEvent, _w, cx| {
+            .on_mouse_up(gpui::MouseButton::Left, cx.listener(move |this, _: &gpui::MouseUpEvent, window, cx| {
                 if !this.armed() {
                     return;
                 }
-                this.open_dropdown = if this.open_dropdown == Some(field) {
-                    None
-                } else {
-                    Some(field)
-                };
+                let next_open = this.open_dropdown != Some(field);
+                this.open_dropdown = if next_open { Some(field) } else { None };
+                if next_open {
+                    this.dropdown_cursor
+                        .set(option_index(current_value, &click_options));
+                }
+                window.focus(&click_focus);
                 cx.notify();
-            }));
+            }))
+            .on_key_down(cx.listener(
+                move |this, event: &gpui::KeyDownEvent, _window, cx| {
+                    this.dropdown_key(field, is_modal, current_value, &key_options, event, cx);
+                },
+            ));
 
         div()
             .flex()
@@ -168,10 +126,22 @@ impl IveApp {
                     .border_color(rgba(0x20_29_29_1A))
                     .shadow_md();
 
+                let cursor = self.dropdown_cursor.get();
+                let mut enabled_ix = 0usize;
                 for (idx, opt) in options.into_iter().enumerate() {
                     let selected = opt.value == current_value;
+                    let focused = !opt.disabled && enabled_ix == cursor;
+                    if !opt.disabled {
+                        enabled_ix += 1;
+                    }
                     let value = opt.value;
-                    let item_bg = if selected { SELECTED } else { PANEL_ELEVATED };
+                    let item_bg = if selected {
+                        SELECTED
+                    } else if focused {
+                        HOVER
+                    } else {
+                        PANEL_ELEVATED
+                    };
                     let text_color = if opt.disabled {
                         DIM
                     } else if selected {
@@ -181,6 +151,8 @@ impl IveApp {
                     };
                     let mut item = div()
                         .id(SharedString::from(format!("{id_prefix}-{field}-{idx}")))
+                        .tab_stop(true)
+                        .focusable()
                         .flex()
                         .flex_row()
                         .items_center()
@@ -190,6 +162,7 @@ impl IveApp {
                         .py_2()
                         .rounded_2xl()
                         .bg(rgb(item_bg))
+                        .focus(|s| s.bg(rgb(HOVER)))
                         .child(
                             div()
                                 .flex()
@@ -242,6 +215,19 @@ impl IveApp {
 
                     menu = menu.child(item);
                 }
+
+                let menu = if motion::on() {
+                    menu.with_animation(
+                        gpui::ElementId::Name(
+                            format!("menu-{id_prefix}-{field}").into(),
+                        ),
+                        motion::enter(motion::FAST_MS),
+                        |menu, delta| menu.opacity(delta),
+                    )
+                    .into_any_element()
+                } else {
+                    menu.into_any_element()
+                };
 
                 wrap.child(
                     div().relative().w_full().h(px(0.0)).child(

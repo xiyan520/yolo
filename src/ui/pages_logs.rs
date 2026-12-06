@@ -80,37 +80,18 @@ impl IveApp {
                     .child(filter_btn("logs-filter-warn", format!("WARN ({warn_count})"), LogFilter::Warn))
                     .child(div().w(px(1.0)).h(px(18.0)).bg(rgb(BORDER)))
                     .child(self.button("logs-refresh", "刷新", cx.listener(|_this, _: &ClickEvent, _w, cx| cx.notify())))
-                    .child(self.button("logs-export", "导出", cx.listener(|this, _: &ClickEvent, _w, cx| {
-                        if !this.armed() {
-                            return;
-                        }
-                        let stamp = crate::log::format_unix(
-                            std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .map(|d| d.as_secs() as i64)
-                                .unwrap_or(0),
+                    .child(
+                        self.button(
+                            "logs-export",
+                            if self.job_active() { "导出中…" } else { "导出" },
+                            cx.listener(|this, _: &ClickEvent, _w, cx| {
+                                if this.armed() {
+                                    this.export_logs(cx);
+                                }
+                            }),
                         )
-                        .replace([':', ' '], "-");
-                        let stem = crate::log::path()
-                            .and_then(|path| {
-                                path.file_stem()
-                                    .map(|stem| stem.to_string_lossy().to_string())
-                            })
-                            .unwrap_or_else(|| "ive-rs".to_string());
-                        let default_name = format!("{stem}-{stamp}.log");
-                        let Some(target) = rfd::FileDialog::new()
-                            .set_title("导出日志")
-                            .set_file_name(&default_name)
-                            .add_filter("日志", &["log", "txt"])
-                            .save_file()
-                        else {
-                            return;
-                        };
-                        match crate::log::export(&target) {
-                            Ok(bytes) => this.note(format!("已导出 {} 字节 → {}", bytes, target.display()), false, cx),
-                            Err(err) => this.note(format!("导出失败：{err}"), true, cx),
-                        }
-                    })))
+                        .when(self.job_active(), |button| button.opacity(0.6)),
+                    )
                     .child(self.button("logs-clear", "清空", cx.listener(|this, _: &ClickEvent, _w, cx| {
                         crate::log::clear();
                         this.note("日志已清空（文件保留）", false, cx);

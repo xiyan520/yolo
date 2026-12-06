@@ -9,31 +9,42 @@ impl IveApp {
         let current = self.cfg.current_model.clone();
         let total_bytes: u64 = entries.iter().map(|e| e.file_bytes).sum();
 
+        let actions = if self.job_active() {
+            div()
+                .flex().flex_row().items_center().gap_2()
+                .px_3().py_1p5().rounded_full()
+                .bg(rgb(PANEL_ALT)).border_1().border_color(rgb(BORDER))
+                .child(super::widgets::loading_dot("models-job"))
+                .child(div().text_sm().text_color(rgb(MUTED)).child("正在处理…"))
+                .into_any_element()
+        } else {
+            div().flex().flex_row().flex_wrap().items_center().gap_2()
+                .child(self.primary_button(
+                    "models-add",
+                    "＋ 添加模型",
+                    cx.listener(|this, _: &ClickEvent, _w, cx| this.add_model(cx)),
+                ))
+                .child(self.button(
+                    "models-import-folder",
+                    "导入文件夹",
+                    cx.listener(|this, _: &ClickEvent, _w, cx| this.import_folder(cx)),
+                ))
+                .child(self.button(
+                    "models-scan-presets",
+                    "扫描内置",
+                    cx.listener(|this, _: &ClickEvent, _w, cx| this.import_presets(cx)),
+                ))
+                .child(self.button(
+                    "models-scan-orphans",
+                    "扫描导入",
+                    cx.listener(|this, _: &ClickEvent, _w, cx| this.import_orphans(cx)),
+                ))
+                .into_any_element()
+        };
+
         let toolbar = div()
             .flex().flex_row().flex_wrap().items_center().justify_between().gap_3()
-            .child(
-                div().flex().flex_row().flex_wrap().items_center().gap_2()
-                    .child(self.primary_button(
-                        "models-add",
-                        "＋ 添加模型",
-                        cx.listener(|this, _: &ClickEvent, _w, cx| this.add_model(cx)),
-                    ))
-                    .child(self.button(
-                        "models-import-folder",
-                        "导入文件夹",
-                        cx.listener(|this, _: &ClickEvent, _w, cx| this.import_folder(cx)),
-                    ))
-                    .child(self.button(
-                        "models-scan-presets",
-                        "扫描内置",
-                        cx.listener(|this, _: &ClickEvent, _w, cx| this.import_presets(cx)),
-                    ))
-                    .child(self.button(
-                        "models-scan-orphans",
-                        "扫描导入",
-                        cx.listener(|this, _: &ClickEvent, _w, cx| this.import_orphans(cx)),
-                    )),
-            )
+            .child(actions)
             .child(
                 div().px_3().py_1().rounded_full().bg(rgb(PANEL)).border_1().border_color(rgb(BORDER))
                     .text_xs().text_color(rgb(MUTED))

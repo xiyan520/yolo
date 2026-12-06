@@ -51,6 +51,7 @@ impl IveApp {
                 JobResult::ModelSaved { entry } => {
                     let is_current = self.shared.config().current_model == entry.id;
                     let name = entry.name.clone();
+                    self.discard_armed = false;
                     self.model_editor = None;
                     if is_current {
                         self.edit_settings(|cfg| entry.apply_to_config(cfg), true, cx);
@@ -100,10 +101,60 @@ impl IveApp {
                     };
                     self.note(text, !failed.is_empty(), cx);
                 }
+                JobResult::LogExported { bytes, target } => {
+                    self.note(
+                        format!("已导出 {bytes} 字节 → {}", target.display()),
+                        false,
+                        cx,
+                    );
+                }
+                JobResult::LogExportFailed(err) => self.note(err, true, cx),
                 JobResult::Failed(err) => self.note(err, true, cx),
                 JobResult::Cancelled => {}
             }
         }
+    }
+
+    /// Log export uses a native save dialog, so it runs off the UI thread like
+    /// model import; the footer note is the result.
+    pub(super) fn export_logs(&mut self, cx: &mut Context<Self>) {
+        if !self.begin_job() {
+            return self.note("上一个任务还没结束", true, cx);
+        }
+        let jobs = self.jobs.clone();
+        let running = self.job_running.clone();
+        let stamp = crate::log::format_unix(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0),
+        )
+        .replace([':', ' '], "-");
+        let stem = crate::log::path()
+            .and_then(|path| path.file_stem().map(|stem| stem.to_string_lossy().to_string()))
+            .unwrap_or_else(|| "ive-rs".to_string());
+        std::thread::spawn(move || {
+            let default_name = format!("{stem}-{stamp}.log");
+            let mut dialog = rfd::FileDialog::new()
+                .set_title("导出日志")
+                .set_file_name(&default_name)
+                .add_filter("日志", &["log", "txt"]);
+            if let Some(parent) = dialog_parent() {
+                dialog = dialog.set_parent(&parent);
+            }
+            let result = match dialog.save_file() {
+                Some(target) => match crate::log::export(&target) {
+                    Ok(bytes) => JobResult::LogExported { bytes, target },
+                    Err(err) => JobResult::LogExportFailed(format!("导出失败：{err:#}")),
+                },
+                None => JobResult::Cancelled,
+            };
+            if let Ok(mut queue) = jobs.lock() {
+                queue.push(result);
+            }
+            running.store(false, std::sync::atomic::Ordering::SeqCst);
+        });
+        cx.notify();
     }
 
     /// Batch-imports every model in a folder the operator picks.

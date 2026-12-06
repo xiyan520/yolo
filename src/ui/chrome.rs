@@ -56,6 +56,7 @@ impl IveApp {
                 div()
                     .id(SharedString::from(format!("nav-{}", page.label())))
                     .tab_stop(true)
+                    .focusable()
                     .flex().flex_row().items_center().justify_center().gap_1p5()
                     .h(px(44.0)).px(if compact { px(8.0) } else { px(12.0) }).rounded_full()
                     .border_1()

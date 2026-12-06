@@ -16,7 +16,9 @@ impl IveApp {
         cx: &mut Context<Self>,
     ) -> Div {
         let editing = self.editing == Some(field);
+        let error = if editing { self.edit_error.clone() } else { None };
         let seed = value.to_string();
+        let key_seed = seed.clone();
         let shown = if editing {
             self.edit_buffer.clone()
         } else if value.is_empty() {
@@ -33,7 +35,9 @@ impl IveApp {
             .flex().flex_row().items_center().gap_1()
             .h(px(32.0)).px_3().rounded_full()
             .border_1()
-            .border_color(rgba(if editing {
+            .border_color(rgba(if error.is_some() {
+                0xA4_47_3F_FF
+            } else if editing {
                 0x55_7B_79_FF
             } else {
                 0xDD_DC_D4_FF
@@ -55,11 +59,12 @@ impl IveApp {
                     div().w(px(2.0)).h(px(16.0)).rounded_full().bg(rgb(FOCUS)),
                 )
             })
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+            .on_mouse_up(gpui::MouseButton::Left, cx.listener(move |this, _: &gpui::MouseUpEvent, window, cx| {
                 if !this.armed() {
                     return;
                 }
                 this.editing = Some(field);
+                this.edit_error = None;
                 this.edit_buffer = seed.clone();
                 let handle = this.focus_for(field).clone();
                 window.focus(&handle);
@@ -67,14 +72,24 @@ impl IveApp {
             }))
             .on_key_down(cx.listener(
                 move |this, event: &KeyDownEvent, _window, cx| {
+                    if this.editing != Some(field)
+                        && matches!(event.keystroke.key.as_str(), "enter" | "space")
+                    {
+                        this.editing = Some(field);
+                        this.edit_error = None;
+                        this.edit_buffer = key_seed.clone();
+                        cx.notify();
+                        cx.stop_propagation();
+                        return;
+                    }
                     this.text_key(field, event, cx);
                 },
             ));
 
-        let hint = if editing {
-            div().text_xs().text_color(rgb(DIM)).child("回车保存 · Esc 取消")
-        } else {
-            div().text_xs().text_color(rgb(DIM)).child("点击编辑")
+        let hint = match &error {
+            Some(err) => div().text_xs().text_color(rgb(DANGER)).child(err.clone()),
+            None if editing => div().text_xs().text_color(rgb(DIM)).child("回车保存 · Esc 取消"),
+            None => div().text_xs().text_color(rgb(DIM)).child("点击编辑"),
         };
         self.setting_row(
             label,
@@ -88,19 +103,24 @@ impl IveApp {
         }
         match event.keystroke.key.as_str() {
             "escape" => {
-                self.editing = None;
-                self.edit_buffer.clear();
+                self.cancel_edit();
                 cx.notify();
                 cx.stop_propagation();
             }
             "enter" => {
                 let value = std::mem::take(&mut self.edit_buffer);
-                self.editing = None;
-                self.set_text(field, &value, cx);
+                if self.set_text(field, &value, cx) {
+                    self.editing = None;
+                } else {
+                    // Keep the invalid text so the user can correct it.
+                    self.edit_buffer = value;
+                }
+                cx.notify();
                 cx.stop_propagation();
             }
             "backspace" => {
                 self.edit_buffer.pop();
+                self.edit_error = None;
                 cx.notify();
                 cx.stop_propagation();
             }
@@ -110,6 +130,7 @@ impl IveApp {
                         if self.edit_buffer.chars().count() < 120 {
                             self.edit_buffer.push_str(text);
                         }
+                        self.edit_error = None;
                         cx.notify();
                         cx.stop_propagation();
                     }

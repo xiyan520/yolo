@@ -1,3 +1,5 @@
+use gpui::AnimationExt;
+
 use super::*;
 
 gpui::actions!(ive, [FocusNext, FocusPrevious]);
@@ -24,6 +26,13 @@ impl Render for IveApp {
         // 引擎侧热键（部位上/下、偏移左/右、速度、压枪、叠加层）会把结果写回 `Shared`，
         // 面板以它为准：每帧同步一次，避免用上一帧的旧值把实机刚调出来的设置盖回去。
         self.cfg = self.shared.config();
+
+        // Move keyboard focus into the modal once, after it has been opened.
+        if self.focus_modal && self.model_editor.is_some() {
+            self.focus_modal = false;
+            let handle = self.modal_focus.clone();
+            window.focus(&handle);
+        }
 
         // Self-polling: the engine thread owns the hotkey capture and the runtime
         // status, and gpui has no cross-thread notify. Re-render for a bounded
@@ -62,6 +71,19 @@ impl Render for IveApp {
             Page::Hotkeys => self.params_page(stacked, cx),
             Page::Logs => self.logs_page(cx),
         };
+        let body = if super::motion::on() {
+            div()
+                .size_full()
+                .child(body)
+                .with_animation(
+                    gpui::ElementId::NamedInteger("page".into(), self.page.index() as u64),
+                    super::motion::enter(super::motion::TRANSITION_MS),
+                    |body, delta| body.opacity(delta),
+                )
+                .into_any_element()
+        } else {
+            body
+        };
 
         div()
             .relative()
@@ -72,6 +94,13 @@ impl Render for IveApp {
             .text_color(rgb(TEXT))
             .on_action(|_: &FocusNext, window, _| window.focus_next())
             .on_action(|_: &FocusPrevious, window, _| window.focus_prev())
+            .on_key_down(cx.listener(
+                |this, event: &gpui::KeyDownEvent, _window, cx| {
+                    if event.keystroke.key == "escape" {
+                        this.escape(cx);
+                    }
+                },
+            ))
             .child(scene_band())
             .child(self.nav_bar(compact, cx))
             .child(self.page_header(compact, cx))

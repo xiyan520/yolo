@@ -15,6 +15,7 @@ pub(super) struct ModelEditor {
     pub image_size: i32,
     pub params: ModelParams,
     pub saving: bool,
+    pub dirty: bool,
     pub error: Option<String>,
 }
 
@@ -42,6 +43,8 @@ impl IveApp {
             .clone()
             .unwrap_or_else(|| ModelParams::from_config(&self.cfg));
         self.pending = None;
+        self.discard_armed = false;
+        self.focus_modal = true;
         self.model_editor = Some(ModelEditor {
             id: entry.id,
             name: entry.name,
@@ -54,6 +57,7 @@ impl IveApp {
             image_size: entry.image_size,
             params,
             saving: false,
+            dirty: false,
             error: None,
         });
         cx.notify();
@@ -63,6 +67,18 @@ impl IveApp {
         if self.model_editor.as_ref().is_some_and(|ed| ed.saving) {
             return;
         }
+        if self
+            .model_editor
+            .as_ref()
+            .is_some_and(|ed| ed.dirty)
+            && !self.discard_armed
+        {
+            self.discard_armed = true;
+            self.note("有未保存的修改：再点一次「取消」放弃", true, cx);
+            cx.notify();
+            return;
+        }
+        self.discard_armed = false;
         self.open_dropdown = None;
         self.model_editor = None;
         cx.notify();
@@ -72,6 +88,7 @@ impl IveApp {
         if self.model_editor.as_ref().is_none_or(|ed| ed.saving) || !self.begin_job() {
             return;
         }
+        self.discard_armed = false;
         self.open_dropdown = None;
         let Some(editor) = self.model_editor.as_mut() else {
             return;
@@ -164,6 +181,7 @@ impl IveApp {
             "max_step" => ed.params.aim_max_step = (ed.params.aim_max_step + delta).clamp(0, 400),
             _ => {}
         }
+        ed.dirty = true;
         cx.notify();
     }
 
@@ -195,6 +213,7 @@ impl IveApp {
             }
             _ => {}
         }
+        ed.dirty = true;
         cx.notify();
     }
 }

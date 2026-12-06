@@ -9,40 +9,53 @@ fn valid_color(text: &str) -> bool {
 }
 
 impl IveApp {
-    pub(super) fn set_text(&mut self, field: &'static str, raw: &str, cx: &mut Context<Self>) {
+    /// Returns `false` on invalid input: the caller keeps the editor open so
+    /// the user can correct the value; nothing is persisted.
+    pub(super) fn set_text(
+        &mut self,
+        field: &'static str,
+        raw: &str,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let value = raw.trim().to_string();
-        crate::logln!("[ui] 文本设置 {field}");
-        let mut invalid: Option<String> = None;
+        let mut parsed_ip: Option<String> = None;
+        let invalid = match field {
+            "kmnet_ip" => match value.parse::<std::net::Ipv4Addr>() {
+                Ok(ip) => {
+                    parsed_ip = Some(ip.to_string());
+                    None
+                }
+                Err(_) => Some(format!("KMBox 地址无效：{value}（需要 IPv4）")),
+            },
+            "kmnet_uuid" if value.is_empty() => {
+                Some("KMBox 授权码不能为空".to_string())
+            }
+            "overlay_target_color" | "overlay_normal_color" if !valid_color(&value) => {
+                Some("颜色需要 #RRGGBB 或 RRGGBB".to_string())
+            }
+            _ => None,
+        };
+        if let Some(text) = invalid {
+            self.edit_error = Some(text.clone());
+            self.note(text, true, cx);
+            return false;
+        }
+
+        self.edit_error = None;
         self.edit_settings(
             |cfg| match field {
                 "window_title" => cfg.window_title = value.chars().take(120).collect(),
-                "kmnet_ip" => match value.parse::<std::net::Ipv4Addr>() {
-                    Ok(ip) => cfg.kmnet_ip = ip.to_string(),
-                    Err(_) => invalid = Some(format!("KMBox 地址无效：{value}")),
-                },
+                "kmnet_ip" => cfg.kmnet_ip = parsed_ip.clone().unwrap_or_default(),
                 "kmnet_uuid" => cfg.kmnet_uuid = value.chars().take(64).collect(),
-                "overlay_target_color" => {
-                    if valid_color(&value) {
-                        cfg.overlay_target_color = value.clone();
-                    } else {
-                        invalid = Some("目标颜色需要 #RRGGBB 或 RRGGBB".to_string());
-                    }
-                }
-                "overlay_normal_color" => {
-                    if valid_color(&value) {
-                        cfg.overlay_normal_color = value.clone();
-                    } else {
-                        invalid = Some("普通颜色需要 #RRGGBB 或 RRGGBB".to_string());
-                    }
-                }
+                "overlay_target_color" => cfg.overlay_target_color = value.clone(),
+                "overlay_normal_color" => cfg.overlay_normal_color = value.clone(),
                 _ => {}
             },
             false,
             cx,
         );
-        if let Some(text) = invalid {
-            self.note(text, true, cx);
-        }
+        crate::logln!("[ui] 文本设置 {field}");
+        true
     }
 }
 

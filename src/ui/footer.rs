@@ -68,6 +68,8 @@ impl IveApp {
                         row.child(
                             div()
                                 .id("notice-dismiss")
+                                .tab_stop(true)
+                                .focusable()
                                 .px_2()
                                 .py_0p5()
                                 .rounded_md()

@@ -106,6 +106,11 @@ pub enum JobResult {
         added: Vec<String>,
         failed: Vec<String>,
     },
+    LogExported {
+        bytes: usize,
+        target: std::path::PathBuf,
+    },
+    LogExportFailed(String),
     Failed(String),
     Cancelled,
 }

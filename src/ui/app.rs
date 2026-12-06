@@ -39,6 +39,17 @@ pub struct IveApp {
     pub(super) text_focus: [FocusHandle; 5],
     pub(super) editing: Option<&'static str>,
     pub(super) edit_buffer: String,
+    pub(super) edit_error: Option<String>,
+    /// Stable focus handle per dropdown field, created lazily on first render.
+    pub(super) dropdown_focus:
+        std::cell::RefCell<std::collections::HashMap<&'static str, FocusHandle>>,
+    /// Highlighted enabled-option index inside the open dropdown.
+    pub(super) dropdown_cursor: std::cell::Cell<usize>,
+    /// First close attempt on a dirty model editor only arms this flag.
+    pub(super) discard_armed: bool,
+    /// Focus target for the model editor; focused on the next render after open.
+    pub(super) modal_focus: FocusHandle,
+    pub(super) focus_modal: bool,
 }
 
 impl IveApp {
@@ -115,6 +126,39 @@ impl IveApp {
             ],
             editing: None,
             edit_buffer: String::new(),
+            edit_error: None,
+            dropdown_focus: std::cell::RefCell::new(std::collections::HashMap::new()),
+            dropdown_cursor: std::cell::Cell::new(0),
+            discard_armed: false,
+            modal_focus: cx.focus_handle(),
+            focus_modal: false,
+        }
+    }
+
+    pub(super) fn job_active(&self) -> bool {
+        self.job_running.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub(super) fn cancel_edit(&mut self) {
+        self.editing = None;
+        self.edit_buffer.clear();
+        self.edit_error = None;
+    }
+
+    /// Escape priority: dropdown → inline text → model editor.
+    pub(super) fn escape(&mut self, cx: &mut Context<Self>) {
+        if self.open_dropdown.is_some() {
+            self.open_dropdown = None;
+            cx.notify();
+            return;
+        }
+        if self.editing.is_some() {
+            self.cancel_edit();
+            cx.notify();
+            return;
+        }
+        if self.model_editor.is_some() {
+            self.close_model_editor(cx);
         }
     }
 
