@@ -16,7 +16,7 @@ pub fn snapshot_keys() -> [bool; 256] {
 /// Human-readable name for a virtual-key code (only the keys people bind).
 pub fn vk_name(vk: i32) -> String {
     match vk {
-        0 => "未设置".to_string(),
+        -1 | 0 => "未设置".to_string(),
         1 => "鼠标左键".to_string(),
         2 => "鼠标右键".to_string(),
         3 => "中键".to_string(),

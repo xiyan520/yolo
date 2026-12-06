@@ -97,14 +97,6 @@ impl IveApp {
             .child(div().h(px(1.0)).w_full().bg(rgb(BORDER)).my_1())
             .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(ACCENT)).pb_1().child("专属瞄准参数"))
             .child(self.slider_row("瞄准部位", "aim_part", ed.params.aim_part as f32, SliderSpec::part(), true, cx))
-            .child(self.slider_row(
-                "瞄准部位2（热键2）",
-                "aim_part2",
-                ed.params.aim_part2.unwrap_or(ed.params.aim_part) as f32,
-                SliderSpec::part(),
-                true,
-                cx,
-            ))
             .child(self.slider_row("狙击部位", "sniper_part", ed.params.sniper_part as f32, SliderSpec::part(), true, cx))
             .child(self.slider_row("扳机部位", "trigger_part", ed.params.trigger_part as f32, SliderSpec::part(), true, cx))
             .child(self.slider_row("瞄准死区", "deadzone", ed.params.aim_deadzone as f32, SliderSpec::integer(0, 32, " px"), true, cx))

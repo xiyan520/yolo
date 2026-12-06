@@ -39,6 +39,13 @@ fn window_controls(compact: bool) -> Div {
         ))
 }
 
+/// Empty stretch of the top bar: dragging it moves the window.
+fn drag_rail() -> Div {
+    div()
+        .flex_1().min_w(px(8.0)).h_full()
+        .window_control_area(WindowControlArea::Drag)
+}
+
 impl IveApp {
     /// Floating glass navigation capsule (60 px, 44 px hit targets).
     pub(super) fn nav_bar(&self, compact: bool, cx: &mut Context<Self>) -> Div {
@@ -106,8 +113,11 @@ impl IveApp {
         };
 
         div()
-            .flex_shrink_0()
+            .flex_shrink_0().relative()
             .flex().justify_center().px_4().pt_3().pb_2()
+            // The padding strip above the capsule also drags the window.
+            .child(div().absolute().top_0().left_0().right_0().h(px(12.0))
+                .window_control_area(WindowControlArea::Drag))
             .child(
                 div()
                     .flex().flex_row().items_center().gap_2p5()
@@ -117,7 +127,9 @@ impl IveApp {
                     .border_1().border_color(glint_edge())
                     .shadow_md()
                     .child(brand)
-                    .child(div().flex_1().min_w(px(0.0)).flex().justify_center().child(tabs))
+                    .child(drag_rail())
+                    .child(tabs)
+                    .child(drag_rail())
                     .child(div().w(px(1.0)).h(px(24.0)).bg(rgba(0xFF_FF_FF_26)))
                     .child(window_controls(compact)),
             )
@@ -144,9 +156,10 @@ impl IveApp {
             .child(
                 div()
                     .w_full().max_w(px(1120.0))
-                    .flex().flex_row().items_end().justify_between().gap_4()
+                    .flex().flex_row().gap_4()
                     .child(
                         div().flex().flex_col().gap_1().min_w(px(0.0))
+                            .window_control_area(WindowControlArea::Drag)
                             .child(
                                 div().text_3xl().font_weight(FontWeight::SEMIBOLD)
                                     .text_color(rgb(INK)).child(self.page.label()),
@@ -157,6 +170,11 @@ impl IveApp {
                                         .child(self.page.subtitle()),
                                 )
                             }),
+                    )
+                    .child(
+                        // Empty run between the title and the controls drags too.
+                        div().flex_1()
+                            .window_control_area(WindowControlArea::Drag),
                     )
                     .child(
                         div().flex().items_center().gap_2().flex_shrink_0()

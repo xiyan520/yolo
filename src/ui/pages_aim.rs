@@ -8,8 +8,7 @@ impl IveApp {
             Some(self.range_label(self.cfg.range_hotkey1)),
             MUTED,
             vec![
-                self.slider_row("热键1范围", "range1", self.cfg.range_hotkey1 as f32, SliderSpec::percent(10, 200), false, cx),
-                self.slider_row("热键2范围", "range2", self.cfg.range_hotkey2 as f32, SliderSpec::percent(10, 200), false, cx),
+                self.slider_row("自瞄范围", "range1", self.cfg.range_hotkey1 as f32, SliderSpec::percent(10, 200), false, cx),
                 self.slider_row("狙击范围", "sniper_range", self.cfg.sniper_range as f32, SliderSpec::percent(10, 200), false, cx),
                 self.select_row(
                     "瞄准热键循环",
@@ -38,8 +37,6 @@ impl IveApp {
         };
         let part_badge = if self.cfg.switch_mode != 0 {
             format!("强制 {} · 覆盖单独设置", crate::aim::part_label(forced_part))
-        } else if self.cfg.dual_aim && self.cfg.aim_part2_follow {
-            format!("{} · 热键2 跟随热键1", crate::aim::part_label(self.cfg.aim_part))
         } else {
             crate::aim::part_label(self.cfg.aim_part).to_string()
         };
@@ -49,9 +46,7 @@ impl IveApp {
             OK,
             vec![
                 self.slider_row("瞄准部位", "aim_part", self.cfg.aim_part as f32, SliderSpec::part(), false, cx),
-                self.slider_row("瞄准部位2", "aim_part2", self.cfg.aim_part2 as f32, SliderSpec::part(), false, cx),
                 self.slider_row("狙击部位", "sniper_part", self.cfg.sniper_part as f32, SliderSpec::part(), false, cx),
-                self.toggle_row("瞄准部位2跟随", "aim_part2_follow", self.cfg.aim_part2_follow, cx),
                 self.toggle_row("狙击部位跟随", "sniper_follow", self.cfg.sniper_follow, cx),
                 self.select_row(
                     "强制部位",

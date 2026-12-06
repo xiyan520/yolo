@@ -8,6 +8,11 @@ fn valid_color(text: &str) -> bool {
     matches!(body.len(), 6 | 8) && body.chars().all(|c| c.is_ascii_hexdigit())
 }
 
+/// Integer within `min..=max`, used by the manually typed backend fields.
+fn int_in(value: &str, min: i32, max: i32) -> Option<i32> {
+    value.parse::<i32>().ok().filter(|v| (min..=max).contains(v))
+}
+
 impl IveApp {
     /// Returns `false` on invalid input: the caller keeps the editor open so
     /// the user can correct the value; nothing is persisted.
@@ -30,6 +35,15 @@ impl IveApp {
             "kmnet_uuid" if value.is_empty() => {
                 Some("KMBox 授权码不能为空".to_string())
             }
+            "kmnet_port" if int_in(&value, 1, 65535).is_none() => {
+                Some("KMBox 端口需要 1–65535 的整数".to_string())
+            }
+            "kmnet_ms" if int_in(&value, 1, 50).is_none() => {
+                Some("发送延时需要 1–50 的整数（ms）".to_string())
+            }
+            "makcu_com" if int_in(&value, 1, 256).is_none() => {
+                Some("MAKCU 串口需要 1–256 的整数".to_string())
+            }
             "overlay_target_color" | "overlay_normal_color" if !valid_color(&value) => {
                 Some("颜色需要 #RRGGBB 或 RRGGBB".to_string())
             }
@@ -46,7 +60,10 @@ impl IveApp {
             |cfg| match field {
                 "window_title" => cfg.window_title = value.chars().take(120).collect(),
                 "kmnet_ip" => cfg.kmnet_ip = parsed_ip.clone().unwrap_or_default(),
+                "kmnet_port" => cfg.kmnet_port = int_in(&value, 1, 65535).unwrap_or(cfg.kmnet_port),
+                "kmnet_ms" => cfg.kmnet_ms = int_in(&value, 1, 50).unwrap_or(cfg.kmnet_ms),
                 "kmnet_uuid" => cfg.kmnet_uuid = value.chars().take(64).collect(),
+                "makcu_com" => cfg.makcu_com_port = int_in(&value, 1, 256).unwrap_or(cfg.makcu_com_port),
                 "overlay_target_color" => cfg.overlay_target_color = value.clone(),
                 "overlay_normal_color" => cfg.overlay_normal_color = value.clone(),
                 _ => {}

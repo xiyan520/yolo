@@ -38,10 +38,12 @@ impl IveApp {
         };
         let has_saved_params = entry.params.is_some();
         let file_name = entry.file_name();
-        let params = entry
+        let mut params = entry
             .params
             .clone()
             .unwrap_or_else(|| ModelParams::from_config(&self.cfg));
+        // 热键1/2 共用瞄准部位：旧存档的第二个部位不再显示，保存时一并归并。
+        params.aim_part2 = Some(params.aim_part);
         self.pending = None;
         self.discard_armed = false;
         self.focus_modal = true;

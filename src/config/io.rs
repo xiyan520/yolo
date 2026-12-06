@@ -113,6 +113,17 @@ impl Config {
             self.aim_speed_level = derived;
             changed = true;
         }
+        // 热键1/2 共用同一个自瞄范围与瞄准部位：旧配置的第二个值在这里归并，
+        // 之后保存的配置不会再出现“热键2范围/瞄准部位2”的独立设置。
+        if self.range_hotkey2 != self.range_hotkey1 {
+            self.range_hotkey2 = self.range_hotkey1;
+            changed = true;
+        }
+        if self.aim_part2 != self.aim_part || !self.aim_part2_follow {
+            self.aim_part2 = self.aim_part;
+            self.aim_part2_follow = true;
+            changed = true;
+        }
         let adsorb = self.aim_adsorb.clamp(0, 100);
         if adsorb != self.aim_adsorb {
             self.aim_adsorb = adsorb;

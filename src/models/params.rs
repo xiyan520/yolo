@@ -10,7 +10,7 @@ pub struct ModelParams {
     pub capture_scale: f32,
     #[serde(rename = "aimPart")]
     pub aim_part: i32,
-    /// `None` 是旧存档：沿用 `aim_part`，保持原有行为。
+    /// 旧存档兼容字段：热键1/2 已合并，应用参数时忽略该值。
     #[serde(rename = "aimPart2", default)]
     pub aim_part2: Option<i32>,
     #[serde(rename = "sniperPart")]
@@ -44,7 +44,7 @@ impl ModelParams {
             confidence: cfg.confidence.clamp(0.05, 0.95),
             capture_scale: cfg.capture_scale.clamp(1.0, 6.0),
             aim_part: cfg.aim_part.clamp(-5, 5),
-            aim_part2: Some(cfg.aim_part2.clamp(-5, 5)),
+            aim_part2: Some(cfg.aim_part.clamp(-5, 5)),
             sniper_part: cfg.sniper_part.clamp(-5, 5),
             trigger_part: cfg.trigger_part.clamp(-5, 5),
             aim_deadzone: cfg.aim_deadzone.clamp(0, 32),
@@ -56,7 +56,7 @@ impl ModelParams {
         cfg.confidence = self.confidence.clamp(0.05, 0.95);
         cfg.capture_scale = self.capture_scale.clamp(1.0, 6.0);
         cfg.aim_part = self.aim_part.clamp(-5, 5);
-        cfg.aim_part2 = self.aim_part2.unwrap_or(self.aim_part).clamp(-5, 5);
+        cfg.aim_part2 = cfg.aim_part;
         cfg.sniper_part = self.sniper_part.clamp(-5, 5);
         cfg.trigger_part = self.trigger_part.clamp(-5, 5);
         cfg.aim_deadzone = self.aim_deadzone.clamp(0, 32);

@@ -77,7 +77,6 @@ impl IveApp {
                     cfg.dual_aim = !cfg.dual_aim;
                     cfg.aim_hotkey_cycle = if cfg.dual_aim { 3 } else { 1 };
                 }
-                "aim_part2_follow" => cfg.aim_part2_follow = !cfg.aim_part2_follow,
                 "sniper_follow" => cfg.sniper_follow = !cfg.sniper_follow,
                 _ => {}
             },

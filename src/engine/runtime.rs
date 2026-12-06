@@ -95,11 +95,8 @@ impl Runtime {
             cfg.aim_speed_level = Config::level_from_speed(self.speed_x);
             cfg.offset_x = self.offset_x;
             cfg.aim_part = self.aim_part;
-            // `瞄准部位2` stays as a compatibility field for original configs; it
-            // only follows the main part while the target-style follow flag is on.
-            if cfg.aim_part2_follow {
-                cfg.aim_part2 = self.aim_part;
-            }
+            // `瞄准部位2` is a compatibility field only: hotkey 2 shares the part.
+            cfg.aim_part2 = self.aim_part;
             cfg.recoil_enabled = self.recoil_on;
             cfg.overlay_enabled = self.overlay_on;
         });

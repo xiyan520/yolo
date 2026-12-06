@@ -34,18 +34,14 @@ impl IveApp {
                 "speed_y" => cfg.speed_y = i,
                 "frame" => cfg.frame_interval_ms = i,
                 "loop_delay" => cfg.loop_delay_ms = i,
-                "range1" => cfg.range_hotkey1 = i,
-                "range2" => cfg.range_hotkey2 = i,
+                "range1" => {
+                    cfg.range_hotkey1 = i;
+                    cfg.range_hotkey2 = i;
+                }
                 "sniper_range" => cfg.sniper_range = i,
                 "trigger_range" => cfg.trigger_range = i,
                 "aim_part" => {
                     cfg.aim_part = i;
-                    if cfg.aim_part2_follow {
-                        cfg.aim_part2 = i;
-                    }
-                    cfg.switch_mode = 0;
-                }
-                "aim_part2" => {
                     cfg.aim_part2 = i;
                     cfg.switch_mode = 0;
                 }
@@ -98,10 +94,6 @@ impl IveApp {
             "image_size" => ed.image_size = i,
             "confidence" => ed.params.confidence = value,
             "aim_part" => ed.params.aim_part = i,
-            "aim_part2" => {
-                let current = ed.params.aim_part2.unwrap_or(ed.params.aim_part);
-                ed.params.aim_part2 = Some((current + (i - current)).clamp(-5, 5));
-            }
             "sniper_part" => ed.params.sniper_part = i,
             "trigger_part" => ed.params.trigger_part = i,
             "deadzone" => ed.params.aim_deadzone = i,

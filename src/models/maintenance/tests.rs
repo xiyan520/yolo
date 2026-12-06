@@ -124,6 +124,7 @@ fn saving_model_settings_persists_and_applies_to_config() {
     assert_eq!(cfg.image_size, 640);
     assert!((cfg.confidence - 0.62).abs() < 1e-6);
     assert!((cfg.capture_scale - 2.0).abs() < 1e-6);
-    assert_eq!((cfg.aim_part, cfg.aim_part2, cfg.sniper_part, cfg.trigger_part), (4, 2, 3, 1));
+    // 瞄准部位1/2 已合并：旧存档里的 aimPart2 不再覆盖主部位。
+    assert_eq!((cfg.aim_part, cfg.aim_part2, cfg.sniper_part, cfg.trigger_part), (4, 4, 3, 1));
     assert_eq!((cfg.aim_deadzone, cfg.aim_max_step), (4, 60));
 }
