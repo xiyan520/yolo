@@ -69,7 +69,6 @@ impl Render for IveApp {
             Page::Combat => self.combat_page(stacked, cx),
             Page::Input => self.input_page(stacked, cx),
             Page::Overlay => self.overlay_page(stacked, cx),
-            Page::Hotkeys => self.params_page(stacked, cx),
             Page::Logs => self.logs_page(cx),
         };
         let body = if super::motion::on() {

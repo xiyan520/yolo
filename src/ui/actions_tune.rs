@@ -22,6 +22,19 @@ impl IveApp {
                 "aim_mode" => cfg.aim_mode = value.clamp(0, 1),
                 "aim_hotkey_cycle" => cfg.aim_hotkey_cycle = value.clamp(1, 3),
                 "trigger_mode" => cfg.trigger_mode = value.clamp(0, 2),
+                "aim_part" => {
+                    cfg.aim_part = value.clamp(-5, 5);
+                    cfg.aim_part2 = cfg.aim_part;
+                    cfg.switch_mode = 0;
+                }
+                "sniper_part" => {
+                    cfg.sniper_part = value.clamp(-5, 5);
+                    cfg.switch_mode = 0;
+                }
+                "trigger_part" => {
+                    cfg.trigger_part = value.clamp(-5, 5);
+                    cfg.switch_mode = 0;
+                }
                 "predict_mode" => cfg.predict_mode = value.clamp(0, 3),
                 "switch_mode" => cfg.switch_mode = value.clamp(0, 3),
                 "overlay_style" => cfg.overlay_style = value.clamp(0, 2),

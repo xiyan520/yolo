@@ -13,7 +13,6 @@ pub(super) struct SliderSpec {
     pub unit: &'static str,
     pub prefix: &'static str,
     pub zero_label: Option<&'static str>,
-    pub part_label: bool,
 }
 
 impl SliderSpec {
@@ -32,7 +31,6 @@ impl SliderSpec {
             unit,
             prefix: "",
             zero_label: None,
-            part_label: false,
         }
     }
 
@@ -42,12 +40,6 @@ impl SliderSpec {
 
     pub(super) const fn percent(min: i32, max: i32) -> Self {
         Self::new(min as f32, max as f32, 1.0, 0, "%")
-    }
-
-    pub(super) const fn part() -> Self {
-        let mut spec = Self::new(-5.0, 5.0, 1.0, 0, "");
-        spec.part_label = true;
-        spec
     }
 
     pub(super) const fn with_prefix(mut self, prefix: &'static str) -> Self {
@@ -99,9 +91,6 @@ impl SliderSpec {
             }
         }
         let number = self.raw(value);
-        if self.part_label {
-            return format!("{number} · {}", crate::aim::part_label(value as i32));
-        }
         format!("{}{}{}", self.prefix, number, self.unit)
     }
 }
@@ -144,13 +133,11 @@ pub(super) fn setting_block(
             row.child(div().text_xs().text_color(rgb(DANGER)).child(err))
         })
         .child(track)
-        .when(!spec.part_label, |row| {
-            row.child(
-                div().flex().flex_row().items_center().justify_between()
-                    .text_xs().text_color(rgb(DIM))
-                    .child(spec.format(spec.min))
-                    .child(spec.format(live))
-                    .child(spec.format(spec.max)),
-            )
-        })
+        .child(
+            div().flex().flex_row().items_center().justify_between()
+                .text_xs().text_color(rgb(DIM))
+                .child(spec.format(spec.min))
+                .child(spec.format(live))
+                .child(spec.format(spec.max)),
+        )
 }

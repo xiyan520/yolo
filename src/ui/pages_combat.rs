@@ -29,7 +29,14 @@ impl IveApp {
                 ),
                 self.slider_row("扳机范围", "trigger_range", self.cfg.trigger_range as f32, SliderSpec::percent(10, 200), false, cx),
                 self.slider_row("单发间隔", "trigger_delay", self.cfg.sniper_trigger_delay as f32, SliderSpec::new(10.0, 500.0, 10.0, 0, " ms"), false, cx),
-                self.slider_row("扳机部位", "trigger_part", self.cfg.trigger_part as f32, SliderSpec::part(), false, cx),
+                self.select_row(
+                    "扳机部位",
+                    "trigger_part",
+                    self.cfg.trigger_part,
+                    dropdown::part_value_label(self.cfg.trigger_part),
+                    dropdown::part_options(),
+                    cx,
+                ),
             ],
         );
 

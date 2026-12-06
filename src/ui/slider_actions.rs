@@ -25,7 +25,6 @@ impl IveApp {
         let mut entered_custom = false;
         self.edit_settings(
             |cfg| match field {
-                "image_size" => cfg.image_size = i,
                 "confidence" => cfg.confidence = value,
                 "vfov" => cfg.vfov = value,
                 "speed_x" => {
@@ -41,19 +40,6 @@ impl IveApp {
                 }
                 "sniper_range" => cfg.sniper_range = i,
                 "trigger_range" => cfg.trigger_range = i,
-                "aim_part" => {
-                    cfg.aim_part = i;
-                    cfg.aim_part2 = i;
-                    cfg.switch_mode = 0;
-                }
-                "sniper_part" => {
-                    cfg.sniper_part = i;
-                    cfg.switch_mode = 0;
-                }
-                "trigger_part" => {
-                    cfg.trigger_part = i;
-                    cfg.switch_mode = 0;
-                }
                 "offset_x" => cfg.offset_x = i,
                 "deadzone" => cfg.aim_deadzone = i,
                 "max_step" => cfg.aim_max_step = i,
@@ -109,11 +95,7 @@ impl IveApp {
         }
         let i = value.round() as i32;
         match field {
-            "image_size" => ed.image_size = i,
             "confidence" => ed.params.confidence = value,
-            "aim_part" => ed.params.aim_part = i,
-            "sniper_part" => ed.params.sniper_part = i,
-            "trigger_part" => ed.params.trigger_part = i,
             "deadzone" => ed.params.aim_deadzone = i,
             "max_step" => ed.params.aim_max_step = i,
             _ => {}

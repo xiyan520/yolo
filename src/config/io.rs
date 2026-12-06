@@ -124,6 +124,11 @@ impl Config {
             self.aim_part2_follow = true;
             changed = true;
         }
+        // 推理分辨率固定为自动：实际尺寸由所选模型的内建/保存分辨率决定。
+        if self.image_size != 0 {
+            self.image_size = 0;
+            changed = true;
+        }
         if !self.class_filter_on {
             self.class_filter_on = true;
             changed = true;

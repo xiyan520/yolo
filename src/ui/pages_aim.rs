@@ -10,22 +10,6 @@ impl IveApp {
             vec![
                 self.slider_row("自瞄范围", "range1", self.cfg.range_hotkey1 as f32, SliderSpec::percent(10, 200), false, cx),
                 self.slider_row("狙击范围", "sniper_range", self.cfg.sniper_range as f32, SliderSpec::percent(10, 200), false, cx),
-                self.select_row(
-                    "瞄准热键循环",
-                    "aim_hotkey_cycle",
-                    self.cfg.aim_hotkey_cycle,
-                    match self.cfg.aim_hotkey_cycle {
-                        1 => "仅热键1",
-                        2 => "仅热键2",
-                        _ => "热键1 + 热键2",
-                    },
-                    vec![
-                        dropdown::SelectOption::new(1, "仅热键1"),
-                        dropdown::SelectOption::new(2, "仅热键2"),
-                        dropdown::SelectOption::new(3, "热键1 + 热键2"),
-                    ],
-                    cx,
-                ),
             ],
         );
 
@@ -45,8 +29,22 @@ impl IveApp {
             Some(part_badge),
             OK,
             vec![
-                self.slider_row("瞄准部位", "aim_part", self.cfg.aim_part as f32, SliderSpec::part(), false, cx),
-                self.slider_row("狙击部位", "sniper_part", self.cfg.sniper_part as f32, SliderSpec::part(), false, cx),
+                self.select_row(
+                    "瞄准部位",
+                    "aim_part",
+                    self.cfg.aim_part,
+                    dropdown::part_value_label(self.cfg.aim_part),
+                    dropdown::part_options(),
+                    cx,
+                ),
+                self.select_row(
+                    "狙击部位",
+                    "sniper_part",
+                    self.cfg.sniper_part,
+                    dropdown::part_value_label(self.cfg.sniper_part),
+                    dropdown::part_options(),
+                    cx,
+                ),
                 self.toggle_row("狙击部位跟随", "sniper_follow", self.cfg.sniper_follow, cx),
                 self.select_row(
                     "强制部位",

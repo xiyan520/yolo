@@ -11,7 +11,6 @@ pub enum Page {
     Combat,
     Input,
     Overlay,
-    Hotkeys,
     Logs,
 }
 
@@ -23,9 +22,8 @@ impl Page {
             Page::Capture => "采集推理",
             Page::Aim => "瞄准",
             Page::Combat => "战斗",
-            Page::Input => "输入",
+            Page::Input => "输入与热键",
             Page::Overlay => "叠加伪装",
-            Page::Hotkeys => "热键",
             Page::Logs => "运行日志",
         }
     }
@@ -40,7 +38,6 @@ impl Page {
             Page::Combat => "战斗",
             Page::Input => "输入",
             Page::Overlay => "叠加",
-            Page::Hotkeys => "热键",
             Page::Logs => "日志",
         }
     }
@@ -52,9 +49,8 @@ impl Page {
             Page::Capture => "配置抓屏管线、执行后端、FOV 换算与识别类别",
             Page::Aim => "搜索范围、部位与跟踪动力学、吸附强度和人味参数",
             Page::Combat => "自动扳机、后坐力压枪与目标预测",
-            Page::Input => "移动后端、Win32 输出与 KMBox / MAKCU 连接参数",
+            Page::Input => "移动后端、KMBox / MAKCU 参数与全部热键绑定",
             Page::Overlay => "叠加方框样式、颜色、透明度与窗口伪装",
-            Page::Hotkeys => "绑定全局快捷键、瞄准热键与部位微调按键",
             Page::Logs => "查看与筛选引擎运行记录、导出诊断日志",
         }
     }
@@ -63,7 +59,7 @@ impl Page {
         Self::ALL.iter().position(|page| *page == self).unwrap_or(0)
     }
 
-    pub const ALL: [Page; 9] = [
+    pub const ALL: [Page; 8] = [
         Page::Home,
         Page::Models,
         Page::Capture,
@@ -71,7 +67,6 @@ impl Page {
         Page::Combat,
         Page::Input,
         Page::Overlay,
-        Page::Hotkeys,
         Page::Logs,
     ];
 }

@@ -76,14 +76,6 @@ impl IveApp {
                     cx,
                 ),
                 self.slider_row(
-                    "推理分辨率",
-                    "image_size",
-                    self.cfg.image_size as f32,
-                    SliderSpec::new(0.0, 1280.0, 320.0, 0, " px").with_zero_label("自动"),
-                    false,
-                    cx,
-                ),
-                self.slider_row(
                     "置信度",
                     "confidence",
                     self.cfg.confidence,

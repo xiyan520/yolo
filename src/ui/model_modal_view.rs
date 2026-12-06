@@ -78,14 +78,6 @@ impl IveApp {
             .child(modal_row("模型架构", kind_select))
             .child(modal_row("输出格式", format_select))
             .child(self.slider_row(
-                "推理尺寸",
-                "image_size",
-                ed.image_size as f32,
-                SliderSpec::new(0.0, 1280.0, 320.0, 0, " px").with_zero_label("自动"),
-                true,
-                cx,
-            ))
-            .child(self.slider_row(
                 "置信度",
                 "confidence",
                 ed.params.confidence,
@@ -96,9 +88,33 @@ impl IveApp {
             .child(modal_row("捕获倍率", scale_select))
             .child(div().h(px(1.0)).w_full().bg(rgb(BORDER)).my_1())
             .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(ACCENT)).pb_1().child("专属瞄准参数"))
-            .child(self.slider_row("瞄准部位", "aim_part", ed.params.aim_part as f32, SliderSpec::part(), true, cx))
-            .child(self.slider_row("狙击部位", "sniper_part", ed.params.sniper_part as f32, SliderSpec::part(), true, cx))
-            .child(self.slider_row("扳机部位", "trigger_part", ed.params.trigger_part as f32, SliderSpec::part(), true, cx))
+            .child(modal_row("瞄准部位", self.select_control(
+                "aim_part",
+                ed.params.aim_part,
+                dropdown::part_value_label(ed.params.aim_part),
+                dropdown::part_options(),
+                168.0,
+                true,
+                cx,
+            )))
+            .child(modal_row("狙击部位", self.select_control(
+                "sniper_part",
+                ed.params.sniper_part,
+                dropdown::part_value_label(ed.params.sniper_part),
+                dropdown::part_options(),
+                168.0,
+                true,
+                cx,
+            )))
+            .child(modal_row("扳机部位", self.select_control(
+                "trigger_part",
+                ed.params.trigger_part,
+                dropdown::part_value_label(ed.params.trigger_part),
+                dropdown::part_options(),
+                168.0,
+                true,
+                cx,
+            )))
             .child(self.slider_row("瞄准死区", "deadzone", ed.params.aim_deadzone as f32, SliderSpec::integer(0, 32, " px"), true, cx))
             .child(self.slider_row(
                 "最大步长",

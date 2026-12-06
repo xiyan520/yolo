@@ -6,50 +6,52 @@ impl IveApp {
     /// 输入：移动后端；KMBox / MAKCU 参数只在选中对应后端时出现。
     pub(super) fn input_page(&mut self, stacked: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
         let move_label = crate::config::move_method_label(self.cfg.move_method);
+        let win32 = self.cfg.move_method == crate::config::MOVE_SENDINPUT;
+        let mut move_rows = vec![self.select_row(
+            "移动方式",
+            "move",
+            self.cfg.move_method,
+            move_label,
+            vec![
+                dropdown::SelectOption::new(crate::config::MOVE_SENDINPUT, "Win32"),
+                dropdown::SelectOption::new(crate::config::MOVE_GHUB, "G HUB"),
+                dropdown::SelectOption::new(crate::config::MOVE_KMBOX, "KMBox"),
+                dropdown::SelectOption::new(crate::config::MOVE_MAKCU, "MAKCU"),
+                dropdown::SelectOption::new(crate::config::MOVE_GVINPUT, "GVInput"),
+                dropdown::SelectOption::new(crate::config::MOVE_HIDMAESTRO, "HIDMaestro"),
+                dropdown::SelectOption::new(crate::config::MOVE_EXTERNAL_HID, "外部 HID"),
+            ],
+            cx,
+        )];
+        if win32 {
+            move_rows.push(self.select_row(
+                "Win32 输出",
+                "win32_output",
+                self.cfg.win32_output,
+                if self.cfg.win32_output == 1 { "SendInput" } else { "mouse_event" },
+                vec![
+                    dropdown::SelectOption::new(0, "mouse_event"),
+                    dropdown::SelectOption::new(1, "SendInput"),
+                ],
+                cx,
+            ));
+        }
+        move_rows.push(self.select_row(
+            "瞄准方式",
+            "aim_mode",
+            self.cfg.aim_mode,
+            if self.cfg.aim_mode == 0 { "按住" } else { "切换" },
+            vec![
+                dropdown::SelectOption::new(0, "按住"),
+                dropdown::SelectOption::new(1, "切换"),
+            ],
+            cx,
+        ));
         let move_card = self.group_with_badge(
             "输入驱动与触发模式",
             Some(move_label.to_string()),
             ACCENT,
-            vec![
-                self.select_row(
-                    "移动方式",
-                    "move",
-                    self.cfg.move_method,
-                    move_label,
-                    vec![
-                        dropdown::SelectOption::new(crate::config::MOVE_SENDINPUT, "Win32"),
-                        dropdown::SelectOption::new(crate::config::MOVE_GHUB, "G HUB"),
-                        dropdown::SelectOption::new(crate::config::MOVE_KMBOX, "KMBox"),
-                        dropdown::SelectOption::new(crate::config::MOVE_MAKCU, "MAKCU"),
-                        dropdown::SelectOption::new(crate::config::MOVE_GVINPUT, "GVInput"),
-                        dropdown::SelectOption::new(crate::config::MOVE_HIDMAESTRO, "HIDMaestro"),
-                        dropdown::SelectOption::new(crate::config::MOVE_EXTERNAL_HID, "外部 HID"),
-                    ],
-                    cx,
-                ),
-                self.select_row(
-                    "Win32 输出",
-                    "win32_output",
-                    self.cfg.win32_output,
-                    if self.cfg.win32_output == 1 { "SendInput" } else { "mouse_event（原版）" },
-                    vec![
-                        dropdown::SelectOption::new(0, "mouse_event（原版）"),
-                        dropdown::SelectOption::new(1, "SendInput"),
-                    ],
-                    cx,
-                ),
-                self.select_row(
-                    "瞄准方式",
-                    "aim_mode",
-                    self.cfg.aim_mode,
-                    if self.cfg.aim_mode == 0 { "按住" } else { "切换" },
-                    vec![
-                        dropdown::SelectOption::new(0, "按住"),
-                        dropdown::SelectOption::new(1, "切换"),
-                    ],
-                    cx,
-                ),
-            ],
+            move_rows,
         );
 
         let kmbox_card = self.group_with_badge(
@@ -116,18 +118,27 @@ impl IveApp {
                 TEXT,
             )
         });
+        let tiles = 2u16 + u16::from(win32) + u16::from(hardware);
         let summary = div()
-            .grid().grid_cols(if stacked { 2 } else if hardware { 4 } else { 3 }).gap_2()
+            .grid().grid_cols(if stacked { 2 } else { tiles }).gap_2()
             .child(metric_tile("移动后端", move_label, ACCENT))
-            .child(metric_tile("Win32 输出", if self.cfg.win32_output == 1 { "SendInput" } else { "mouse_event" }, TEXT))
+            .when(win32, |grid| {
+                grid.child(metric_tile(
+                    "Win32 输出",
+                    if self.cfg.win32_output == 1 { "SendInput" } else { "mouse_event" },
+                    TEXT,
+                ))
+            })
             .child(metric_tile("瞄准方式", if self.cfg.aim_mode == 0 { "按住" } else { "切换" }, TEXT))
             .when_some(delay_tile, |grid, tile| grid.child(tile));
 
         let left = vec![move_card];
         let columns = self.split_columns(left, right, stacked);
+        let hotkeys = self.hotkey_body(stacked, cx);
         let content = div().flex().flex_col().gap_6()
             .child(div().grid().grid_cols(1).child(summary))
-            .child(columns);
+            .child(columns)
+            .child(hotkeys);
         self.card_page("input-scroll", content).into_any_element()
     }
 }

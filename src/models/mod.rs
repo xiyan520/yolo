@@ -230,9 +230,10 @@ impl ModelEntry {
         }
     }
 
-    /// Applies this model's saved resolution and per-model parameters onto `cfg`.
+    /// Applies this model's per-model parameters onto `cfg`; resolution stays
+    /// automatic so the detector always uses the model's own input size.
     pub fn apply_to_config(&self, cfg: &mut crate::config::Config) {
-        cfg.image_size = self.image_size.max(0);
+        cfg.image_size = 0;
         if let Some(params) = &self.params {
             params.apply_to(cfg);
             // Model-specific parts are an explicit selection; a global forced

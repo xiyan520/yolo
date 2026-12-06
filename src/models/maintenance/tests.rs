@@ -121,7 +121,7 @@ fn saving_model_settings_persists_and_applies_to_config() {
     };
     entry.apply_to_config(&mut cfg);
     assert_eq!(cfg.switch_mode, 0);
-    assert_eq!(cfg.image_size, 640);
+    assert_eq!(cfg.image_size, 0);
     assert!((cfg.confidence - 0.62).abs() < 1e-6);
     assert!((cfg.capture_scale - 2.0).abs() < 1e-6);
     // 瞄准部位1/2 已合并：旧存档里的 aimPart2 不再覆盖主部位。

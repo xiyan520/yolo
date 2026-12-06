@@ -28,7 +28,7 @@ impl Default for Config {
             aim_speed_level: aim_speed_level_default(),
 
             key_aim1: 2, // VK_RBUTTON
-            key_aim2: -1,
+            key_aim2: 1, // VK_LBUTTON；程序合成的左键不会触发自瞄
             key_aim3: -1,
             key_trigger: -1,
             key_recoil: -1,

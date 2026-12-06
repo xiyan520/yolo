@@ -182,6 +182,9 @@ impl IveApp {
                     ed.params.capture_scale = *scale;
                 }
             }
+            "aim_part" => ed.params.aim_part = value.clamp(-5, 5),
+            "sniper_part" => ed.params.sniper_part = value.clamp(-5, 5),
+            "trigger_part" => ed.params.trigger_part = value.clamp(-5, 5),
             _ => {}
         }
         ed.dirty = true;

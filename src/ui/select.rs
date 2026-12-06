@@ -33,6 +33,18 @@ impl SelectOption {
     }
 }
 
+/// 部位下拉：5（头顶）到 -5（腿），值与 `crate::aim::part_label` 对齐。
+pub(super) fn part_options() -> Vec<SelectOption> {
+    (-5..=5)
+        .rev()
+        .map(|part| SelectOption::new(part, format!("{part} · {}", crate::aim::part_label(part))))
+        .collect()
+}
+
+pub(super) fn part_value_label(part: i32) -> String {
+    format!("{part} · {}", crate::aim::part_label(part))
+}
+
 pub(super) const SCALE_STEPS: &[(i32, f32, &str)] = &[
     (10, 1.0, "1.0x（原版视野）"),
     (15, 1.5, "1.5x 视野"),

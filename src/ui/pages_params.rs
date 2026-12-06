@@ -16,9 +16,9 @@ fn key_priority_chip(role: &'static str, vk: i32) -> Div {
 }
 
 impl IveApp {
-    pub(super) fn params_page(&mut self, stacked: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
+    /// 热键与微调键；由「输入与热键」页拼接在输入设置之后。
+    pub(super) fn hotkey_body(&mut self, stacked: bool, cx: &mut Context<Self>) -> Div {
         let aim2_conflict = self.cfg.key_aim2 > 0 && self.cfg.key_aim2 == self.cfg.key_aim1;
-        let aim2_left = self.cfg.key_aim2 == 1;
         let sniper_conflict = self.cfg.key_aim3 > 0
             && (self.cfg.key_aim3 == self.cfg.key_aim1 || self.cfg.key_aim3 == self.cfg.key_aim2);
         let has_issue = aim2_conflict || sniper_conflict;
@@ -28,14 +28,6 @@ impl IveApp {
             Some("全局实时".into()),
             ACCENT,
             vec![
-                self.slider_row(
-                    "推理分辨率",
-                    "image_size",
-                    self.cfg.image_size as f32,
-                    SliderSpec::new(0.0, 1280.0, 320.0, 0, " px").with_zero_label("自动"),
-                    false,
-                    cx,
-                ),
                 self.slider_row("水平偏移", "offset_x", self.cfg.offset_x as f32, SliderSpec::new(-5.0, 5.0, 1.0, 0, " px"), false, cx),
                 self.slider_row("帧间隔", "frame", self.cfg.frame_interval_ms as f32, SliderSpec::integer(0, 100, " ms"), false, cx),
             ],
@@ -46,11 +38,27 @@ impl IveApp {
             Some(if has_issue { "待处理".into() } else { "就绪".into() }),
             if has_issue { WARN } else { OK },
             vec![
-                self.hotkey_row("自瞄热键1（主）", self.cfg.key_aim1, CaptureSlot::Aim1, cx),
-                self.hotkey_row("自瞄热键2（副）", self.cfg.key_aim2, CaptureSlot::Aim2, cx),
+                self.hotkey_row("自瞄热键1", self.cfg.key_aim1, CaptureSlot::Aim1, cx),
+                self.hotkey_row("自瞄热键2", self.cfg.key_aim2, CaptureSlot::Aim2, cx),
                 self.hotkey_row("狙击枪热键", self.cfg.key_aim3, CaptureSlot::Aim3, cx),
                 self.hotkey_row("压枪热键", self.cfg.key_recoil, CaptureSlot::Recoil, cx),
                 self.hotkey_row("扳机热键", self.cfg.key_trigger, CaptureSlot::Trigger, cx),
+                self.select_row(
+                    "瞄准热键循环",
+                    "aim_hotkey_cycle",
+                    self.cfg.aim_hotkey_cycle,
+                    match self.cfg.aim_hotkey_cycle {
+                        1 => "仅热键1",
+                        2 => "仅热键2",
+                        _ => "热键1 + 热键2",
+                    },
+                    vec![
+                        dropdown::SelectOption::new(1, "仅热键1"),
+                        dropdown::SelectOption::new(2, "仅热键2"),
+                        dropdown::SelectOption::new(3, "热键1 + 热键2"),
+                    ],
+                    cx,
+                ),
             ],
         );
 
@@ -60,12 +68,12 @@ impl IveApp {
             ACCENT,
             vec![
                 self.hotkey_row("切换部位热键", self.cfg.key_switch_part, CaptureSlot::SwitchPart, cx),
-                self.hotkey_row("部位上 (小键盘/↑)", self.cfg.key_part_up, CaptureSlot::KeyPartUp, cx),
-                self.hotkey_row("部位下 (小键盘/↓)", self.cfg.key_part_down, CaptureSlot::KeyPartDown, cx),
-                self.hotkey_row("偏移左 (小键盘/←)", self.cfg.key_offset_left, CaptureSlot::KeyOffsetLeft, cx),
-                self.hotkey_row("偏移右 (小键盘/→)", self.cfg.key_offset_right, CaptureSlot::KeyOffsetRight, cx),
-                self.hotkey_row("速度增加（+50）", self.cfg.key_speed_up, CaptureSlot::SpeedUp, cx),
-                self.hotkey_row("速度减少（-50）", self.cfg.key_speed_down, CaptureSlot::SpeedDown, cx),
+                self.hotkey_row("↑", self.cfg.key_part_up, CaptureSlot::KeyPartUp, cx),
+                self.hotkey_row("↓", self.cfg.key_part_down, CaptureSlot::KeyPartDown, cx),
+                self.hotkey_row("←", self.cfg.key_offset_left, CaptureSlot::KeyOffsetLeft, cx),
+                self.hotkey_row("→", self.cfg.key_offset_right, CaptureSlot::KeyOffsetRight, cx),
+                self.hotkey_row("速度增加", self.cfg.key_speed_up, CaptureSlot::SpeedUp, cx),
+                self.hotkey_row("速度减少", self.cfg.key_speed_down, CaptureSlot::SpeedDown, cx),
             ],
         );
 
@@ -84,13 +92,6 @@ impl IveApp {
         if aim2_conflict {
             checks.push(self.diag_badge("热键2 与 热键1 重复：将按主热键优先级处理", WARN, WARN_BG));
         }
-        if aim2_left {
-            checks.push(self.diag_badge(
-                "自瞄热键2 绑定左键：会与开火共用；扳机自动开火时忽略",
-                WARN,
-                WARN_BG,
-            ));
-        }
         if sniper_conflict {
             checks.push(self.diag_badge(
                 "狙击热键与热键1/2 相同：按住时按狙击部位优先，普通部位会被覆盖",
@@ -98,7 +99,7 @@ impl IveApp {
                 WARN_BG,
             ));
         }
-        if !has_issue && !aim2_left {
+        if !has_issue {
             checks.push(self.diag_badge("所有战斗与控制热键均无冲突，优先级链完整", OK, OK_BG));
         }
         let diag_card = self.group("键位检查诊断", checks);
@@ -107,8 +108,7 @@ impl IveApp {
         let right = vec![adjust_card, system_card, diag_card];
         let columns = self.split_columns(left, right, stacked);
 
-        let content = div().flex().flex_col().gap_6().child(columns);
-        self.card_page("params-scroll", content).into_any_element()
+        div().flex().flex_col().gap_6().child(columns)
     }
 
     /// 首页的键位总览（原参数页顶部 Hero）。
@@ -165,7 +165,7 @@ impl IveApp {
             )
             .child(
                 div().grid().grid_cols(if stacked { 2 } else { 4 }).gap_2()
-                    .child(metric_tile("推理分辨率", self.resolution_label(status.img_size), ACCENT))
+                    .child(metric_tile("模型分辨率", self.resolution_label(status.img_size), ACCENT))
                     .child(metric_tile("类别筛选", "固定开启", OK))
                     .child(metric_tile("水平偏移", format!("{} px", self.cfg.offset_x), TEXT))
                     .child(metric_tile("帧间隔", format!("{} ms", self.cfg.frame_interval_ms), TEXT)),
