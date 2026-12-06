@@ -3,7 +3,7 @@ use gpui::AnimationExt;
 use super::*;
 
 use super::motion;
-use super::widgets::{loading_dot, step_control};
+use super::widgets::loading_dot;
 
 fn modal_row(label: &'static str, ctrl: impl IntoElement) -> Div {
     div()
@@ -64,20 +64,6 @@ impl IveApp {
             true,
             cx,
         );
-        let modal_step = |field: &'static str, value: String, step: i32| {
-            step_control(
-                field,
-                value,
-                None,
-                108.0,
-                cx.listener(move |this, _: &ClickEvent, _w, cx| this.modal_bump(field, -step, cx)),
-                cx.listener(move |this, _: &ClickEvent, _w, cx| this.modal_bump(field, step, cx)),
-            )
-        };
-
-        let size_text = if ed.image_size > 0 { format!("{}×{}", ed.image_size, ed.image_size) } else { "自动 (模型内定)".into() };
-        let step_text = if ed.params.aim_max_step > 0 { format!("{}", ed.params.aim_max_step) } else { "不限".into() };
-        let part2 = ed.params.aim_part2.unwrap_or(ed.params.aim_part);
         let source_badge = if ed.has_saved_params { ("已读取模型专属参数", OK, OK_BG) } else { ("未保存专属参数 · 预览当前全局配置", WARN, WARN_BG) };
         let probe_info = if ed.probed_shape.is_empty() {
             format!("文件：{}", ed.file_name)
@@ -91,17 +77,45 @@ impl IveApp {
             .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(ACCENT)).pb_1().child("模型结构与推理"))
             .child(modal_row("模型架构", kind_select))
             .child(modal_row("输出格式", format_select))
-            .child(modal_row("推理尺寸", modal_step("image_size", size_text, 320)))
-            .child(modal_row("置信度", modal_step("confidence", format!("{:.2}", ed.params.confidence), 5)))
+            .child(self.slider_row(
+                "推理尺寸",
+                "image_size",
+                ed.image_size as f32,
+                SliderSpec::new(0.0, 1280.0, 320.0, 0, " px").with_zero_label("自动"),
+                true,
+                cx,
+            ))
+            .child(self.slider_row(
+                "置信度",
+                "confidence",
+                ed.params.confidence,
+                SliderSpec::new(0.05, 0.95, 0.05, 2, ""),
+                true,
+                cx,
+            ))
             .child(modal_row("捕获倍率", scale_select))
             .child(div().h(px(1.0)).w_full().bg(rgb(BORDER)).my_1())
             .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(ACCENT)).pb_1().child("专属瞄准参数"))
-            .child(modal_row("瞄准部位", modal_step("aim_part", format!("{} · {}", ed.params.aim_part, crate::aim::part_label(ed.params.aim_part)), 1)))
-            .child(modal_row("瞄准部位2（热键2）", modal_step("aim_part2", format!("{} · {}", part2, crate::aim::part_label(part2)), 1)))
-            .child(modal_row("狙击部位", modal_step("sniper_part", format!("{} · {}", ed.params.sniper_part, crate::aim::part_label(ed.params.sniper_part)), 1)))
-            .child(modal_row("扳机部位", modal_step("trigger_part", format!("{} · {}", ed.params.trigger_part, crate::aim::part_label(ed.params.trigger_part)), 1)))
-            .child(modal_row("瞄准死区", modal_step("deadzone", format!("{} px", ed.params.aim_deadzone), 1)))
-            .child(modal_row("最大步长", modal_step("max_step", step_text, 10)));
+            .child(self.slider_row("瞄准部位", "aim_part", ed.params.aim_part as f32, SliderSpec::part(), true, cx))
+            .child(self.slider_row(
+                "瞄准部位2（热键2）",
+                "aim_part2",
+                ed.params.aim_part2.unwrap_or(ed.params.aim_part) as f32,
+                SliderSpec::part(),
+                true,
+                cx,
+            ))
+            .child(self.slider_row("狙击部位", "sniper_part", ed.params.sniper_part as f32, SliderSpec::part(), true, cx))
+            .child(self.slider_row("扳机部位", "trigger_part", ed.params.trigger_part as f32, SliderSpec::part(), true, cx))
+            .child(self.slider_row("瞄准死区", "deadzone", ed.params.aim_deadzone as f32, SliderSpec::integer(0, 32, " px"), true, cx))
+            .child(self.slider_row(
+                "最大步长",
+                "max_step",
+                ed.params.aim_max_step as f32,
+                SliderSpec::new(0.0, 400.0, 10.0, 0, " px").with_zero_label("不限"),
+                true,
+                cx,
+            ));
 
         let dialog = div()
             .id("model-modal-card")

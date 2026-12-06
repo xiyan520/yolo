@@ -19,6 +19,8 @@ impl IveApp {
         let error = if editing { self.edit_error.clone() } else { None };
         let seed = value.to_string();
         let key_seed = seed.clone();
+        let focus = self.focus_for(field, cx);
+        let click_focus = focus.clone();
         let shown = if editing {
             self.edit_buffer.clone()
         } else if value.is_empty() {
@@ -31,7 +33,7 @@ impl IveApp {
         let input = div()
             .id(SharedString::from(format!("text-{field}")))
             .tab_stop(true)
-            .track_focus(self.focus_for(field))
+            .track_focus(&focus)
             .flex().flex_row().items_center().gap_1()
             .h(px(32.0)).px_3().rounded_full()
             .border_1()
@@ -66,8 +68,7 @@ impl IveApp {
                 this.editing = Some(field);
                 this.edit_error = None;
                 this.edit_buffer = seed.clone();
-                let handle = this.focus_for(field).clone();
-                window.focus(&handle);
+                window.focus(&click_focus);
                 cx.notify();
             }))
             .on_key_down(cx.listener(

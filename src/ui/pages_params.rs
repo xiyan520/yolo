@@ -17,7 +17,6 @@ fn key_priority_chip(role: &'static str, vk: i32) -> Div {
 
 impl IveApp {
     pub(super) fn params_page(&mut self, stacked: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let status = self.shared.status();
         let aim2_conflict = self.cfg.key_aim2 > 0 && self.cfg.key_aim2 == self.cfg.key_aim1;
         let aim2_left = self.cfg.key_aim2 == 1;
         let sniper_conflict = self.cfg.key_aim3 > 0
@@ -29,10 +28,17 @@ impl IveApp {
             Some("全局实时".into()),
             ACCENT,
             vec![
-                self.stepper("推理分辨率", "image_size", self.resolution_label(status.img_size), 320, cx),
+                self.slider_row(
+                    "推理分辨率",
+                    "image_size",
+                    self.cfg.image_size as f32,
+                    SliderSpec::new(0.0, 1280.0, 320.0, 0, " px").with_zero_label("自动"),
+                    false,
+                    cx,
+                ),
                 self.toggle_row("类别筛选", "class_filter", self.cfg.class_filter_on, cx),
-                self.stepper("水平偏移", "offset_x", format!("{}", self.cfg.offset_x), 1, cx),
-                self.stepper("帧间隔", "frame", format!("{} ms", self.cfg.frame_interval_ms), 8, cx),
+                self.slider_row("水平偏移", "offset_x", self.cfg.offset_x as f32, SliderSpec::new(-5.0, 5.0, 1.0, 0, " px"), false, cx),
+                self.slider_row("帧间隔", "frame", self.cfg.frame_interval_ms as f32, SliderSpec::integer(0, 100, " ms"), false, cx),
             ],
         );
 

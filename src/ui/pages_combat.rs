@@ -1,6 +1,6 @@
 use super::*;
 
-use super::cards::{metric_tile, ratio};
+use super::cards::metric_tile;
 
 impl IveApp {
     /// 战斗：自动扳机、压枪、目标预测。
@@ -27,16 +27,9 @@ impl IveApp {
                     ],
                     cx,
                 ),
-                self.stepper_bar("扳机范围", "trigger_range", format!("{}%", self.cfg.trigger_range), 10, ratio(self.cfg.trigger_range as f32, 10.0, 200.0), cx),
-                self.stepper_bar("单发间隔", "trigger_delay", format!("{} ms", self.cfg.sniper_trigger_delay), 10, ratio(self.cfg.sniper_trigger_delay as f32, 10.0, 500.0), cx),
-                self.stepper_bar(
-                    "扳机部位",
-                    "trigger_part",
-                    format!("{} · {}", self.cfg.trigger_part, crate::aim::part_label(self.cfg.trigger_part)),
-                    1,
-                    ratio(self.cfg.trigger_part as f32, -5.0, 5.0),
-                    cx,
-                ),
+                self.slider_row("扳机范围", "trigger_range", self.cfg.trigger_range as f32, SliderSpec::percent(10, 200), false, cx),
+                self.slider_row("单发间隔", "trigger_delay", self.cfg.sniper_trigger_delay as f32, SliderSpec::new(10.0, 500.0, 10.0, 0, " ms"), false, cx),
+                self.slider_row("扳机部位", "trigger_part", self.cfg.trigger_part as f32, SliderSpec::part(), false, cx),
             ],
         );
 
@@ -50,7 +43,7 @@ impl IveApp {
             if self.cfg.recoil_enabled { OK } else { MUTED },
             vec![
                 self.toggle_row("开启压枪", "recoil", self.cfg.recoil_enabled, cx),
-                self.stepper_bar("压枪强度", "recoil", format!("{}", self.cfg.recoil_strength), 5, ratio(self.cfg.recoil_strength as f32, 1.0, 200.0), cx),
+                self.slider_row("压枪强度", "recoil", self.cfg.recoil_strength as f32, SliderSpec::integer(1, 200, ""), false, cx),
             ],
         );
 
@@ -78,8 +71,8 @@ impl IveApp {
                     ],
                     cx,
                 ),
-                self.stepper_bar("叠加预测强度", "predict_strength", format!("{}%", self.cfg.predict_strength), 10, ratio(self.cfg.predict_strength as f32, 0.0, 100.0), cx),
-                self.stepper_bar("叠加平滑度", "smooth", format!("{}%", self.cfg.smooth), 10, ratio(self.cfg.smooth as f32, 1.0, 100.0), cx),
+                self.slider_row("叠加预测强度", "predict_strength", self.cfg.predict_strength as f32, SliderSpec::percent(0, 100), false, cx),
+                self.slider_row("叠加平滑度", "smooth", self.cfg.smooth as f32, SliderSpec::percent(1, 100), false, cx),
             ],
         );
 

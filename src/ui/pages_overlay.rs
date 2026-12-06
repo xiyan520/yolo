@@ -1,6 +1,5 @@
 use super::*;
 
-use super::cards::ratio;
 
 impl IveApp {
     /// 叠加与伪装：方框样式、颜色、透明度、窗口标题伪装。
@@ -29,8 +28,8 @@ impl IveApp {
                     ],
                     cx,
                 ),
-                self.stepper_bar("线条粗细", "thickness", format!("{} px", self.cfg.overlay_thickness), 1, ratio(self.cfg.overlay_thickness as f32, 1.0, 8.0), cx),
-                self.stepper_bar("方框透明度", "opacity", format!("{:.0}%", self.cfg.overlay_opacity * 100.0), 5, ratio(self.cfg.overlay_opacity, 0.0, 1.0), cx),
+                self.slider_row("线条粗细", "thickness", self.cfg.overlay_thickness as f32, SliderSpec::integer(1, 8, " px"), false, cx),
+                self.slider_row("方框透明度", "opacity", self.cfg.overlay_opacity * 100.0, SliderSpec::integer(5, 100, "%"), false, cx),
             ],
         );
 

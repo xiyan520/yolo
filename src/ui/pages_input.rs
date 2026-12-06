@@ -49,8 +49,8 @@ impl IveApp {
                     ],
                     cx,
                 ),
-                self.stepper("KMBox/MAKCU 延时", "kmnet_ms", format!("{} ms", self.cfg.kmnet_ms), 1, cx),
-                self.stepper("MAKCU 串口", "makcu_com", format!("COM{}", self.cfg.makcu_com_port), 1, cx),
+                self.slider_row("KMBox/MAKCU 延时", "kmnet_ms", self.cfg.kmnet_ms as f32, SliderSpec::integer(1, 50, " ms"), false, cx),
+                self.slider_row("MAKCU 串口", "makcu_com", self.cfg.makcu_com_port as f32, SliderSpec::integer(1, 256, "").with_prefix("COM"), false, cx),
             ],
         );
 
@@ -60,7 +60,7 @@ impl IveApp {
             ACCENT,
             vec![
                 self.text_field("KMBox 地址", "kmnet_ip", &self.cfg.kmnet_ip, "192.168.2.188", cx),
-                self.stepper("KMBox 端口", "kmnet_port", self.cfg.kmnet_port.to_string(), 1, cx),
+                self.slider_row("KMBox 端口", "kmnet_port", self.cfg.kmnet_port as f32, SliderSpec::integer(1, 65535, ""), false, cx),
                 self.text_field("KMBox 授权码", "kmnet_uuid", &self.cfg.kmnet_uuid, "UUID", cx),
             ],
         );

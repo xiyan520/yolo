@@ -4,55 +4,6 @@ use super::*;
 
 use super::motion;
 
-/// 加减步进器：页面内步进与模型弹窗共用的唯一实现。
-pub(super) fn step_control(
-    field: &'static str,
-    value: String,
-    fill: Option<f32>,
-    readout_width: f32,
-    minus: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    plus: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Div {
-    fn seg(
-        id: String,
-        text: &'static str,
-        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    ) -> gpui::Stateful<Div> {
-        div()
-            .id(SharedString::from(id))
-            .tab_stop(true)
-            .focusable()
-            .flex().items_center().justify_center()
-            .w(px(32.0)).h(px(32.0)).rounded_full()
-            .text_base().text_color(rgb(TEXT)).cursor_pointer()
-            .hover(|s| s.bg(rgba(0x20_29_29_0D)))
-            .active(|s| s.bg(rgb(SELECTED)).text_color(rgb(ACCENT)))
-            .focus(|s| s.bg(rgb(SELECTED)))
-            .child(text)
-            .on_click(handler)
-    }
-    let readout = div()
-        .relative().flex().flex_col().items_center().justify_center()
-        .min_w(px(readout_width)).px_2().h(px(32.0))
-        .border_l_1().border_r_1().border_color(rgba(0x20_29_29_12))
-        .text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT))
-        .child(value)
-        .when_some(fill.map(|r| r.clamp(0.0, 1.0)), |box_, pct| {
-            box_.child(
-                div().absolute().left_0().right_0().bottom(px(3.0)).h(px(2.0)).rounded_full()
-                    .bg(rgba(0x55_7B_79_26))
-                    .child(div().h_full().w(gpui::relative(pct)).rounded_full().bg(rgb(ACCENT))),
-            )
-        });
-
-    div()
-        .flex().flex_row().items_center().overflow_hidden().rounded_full()
-        .border_1().border_color(rgba(0x55_7B_79_33)).bg(button_glass())
-        .child(seg(format!("step-{field}-minus"), "－", minus))
-        .child(readout)
-        .child(seg(format!("step-{field}-plus"), "＋", plus))
-}
-
 impl IveApp {
     pub(super) fn button<F>(
         &self,
@@ -184,39 +135,6 @@ impl IveApp {
             .text_color(rgb(if capturing { ACCENT } else { TEXT }));
 
         self.setting_row(label, div().flex().flex_row().items_center().gap_2().child(keycap).child(bind_btn))
-    }
-
-    pub(super) fn stepper(
-        &self,
-        label: &'static str,
-        field: &'static str,
-        value: String,
-        step: i32,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        self.stepper_bar(label, field, value, step, None, cx)
-    }
-
-    pub(super) fn stepper_bar(
-        &self,
-        label: &'static str,
-        field: &'static str,
-        value: String,
-        step: i32,
-        ratio: Option<f32>,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        self.setting_row(
-            label,
-            step_control(
-                field,
-                value,
-                ratio,
-                94.0,
-                cx.listener(move |this, _: &ClickEvent, _w, cx| this.bump(field, -step, cx)),
-                cx.listener(move |this, _: &ClickEvent, _w, cx| this.bump(field, step, cx)),
-            ),
-        )
     }
 
     pub(super) fn toggle_row(

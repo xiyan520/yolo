@@ -36,7 +36,8 @@ pub struct IveApp {
     pub(super) armed_at: Instant,
     /// One focus handle per inline text field: sharing one makes every field
     /// track the same focus and show focus styles at once.
-    pub(super) text_focus: [FocusHandle; 5],
+    pub(super) text_focus:
+        std::cell::RefCell<std::collections::HashMap<&'static str, FocusHandle>>,
     pub(super) editing: Option<&'static str>,
     pub(super) edit_buffer: String,
     pub(super) edit_error: Option<String>,
@@ -50,6 +51,8 @@ pub struct IveApp {
     /// Focus target for the model editor; focused on the next render after open.
     pub(super) modal_focus: FocusHandle,
     pub(super) focus_modal: bool,
+    /// Live slider preview; committed to config on release.
+    pub(super) slider_drag: Option<super::slider_spec::SliderDrag>,
 }
 
 impl IveApp {
@@ -117,13 +120,7 @@ impl IveApp {
             capturing: std::cell::Cell::new(None),
             watch_frames: 0,
             armed_at: Instant::now(),
-            text_focus: [
-                cx.focus_handle(),
-                cx.focus_handle(),
-                cx.focus_handle(),
-                cx.focus_handle(),
-                cx.focus_handle(),
-            ],
+            text_focus: std::cell::RefCell::new(std::collections::HashMap::new()),
             editing: None,
             edit_buffer: String::new(),
             edit_error: None,
@@ -132,6 +129,7 @@ impl IveApp {
             discard_armed: false,
             modal_focus: cx.focus_handle(),
             focus_modal: false,
+            slider_drag: None,
         }
     }
 
@@ -162,16 +160,9 @@ impl IveApp {
         }
     }
 
-    pub(super) fn focus_for(&self, field: &'static str) -> &FocusHandle {
-        let index = match field {
-            "window_title" => 0,
-            "kmnet_ip" => 1,
-            "kmnet_uuid" => 2,
-            "overlay_target_color" => 3,
-            "overlay_normal_color" => 4,
-            _ => 0,
-        };
-        &self.text_focus[index]
+    pub(super) fn focus_for(&self, field: &'static str, cx: &gpui::App) -> FocusHandle {
+        let mut map = self.text_focus.borrow_mut();
+        map.entry(field).or_insert_with(|| cx.focus_handle()).clone()
     }
 
     /// False during the first moments after the window appears.

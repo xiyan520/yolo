@@ -1,10 +1,5 @@
 use super::*;
 
-/// 进度条比例：把 `value` 映射到 `min..max` 的 0..1，越界夹紧。
-pub(super) fn ratio(value: f32, min: f32, max: f32) -> Option<f32> {
-    Some(((value - min) / (max - min)).clamp(0.0, 1.0))
-}
-
 /// 指标磁贴：小标签 + 粗体读数。四个总览卡共用同一套尺寸与配色。
 pub(super) fn metric_tile(label: &'static str, value: impl Into<SharedString>, color: u32) -> Div {
     div()

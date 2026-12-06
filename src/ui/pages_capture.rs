@@ -1,11 +1,8 @@
 use super::*;
 
-use super::cards::ratio;
-
 impl IveApp {
     /// 采集推理：抓屏 → 模型 → 类别筛选。
     pub(super) fn capture_page(&mut self, stacked: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let status = self.shared.status();
         let detection = crate::backend::cached();
         let backend_label = self.backend_label();
         let gpu_label = crate::backend::gpu_label(&detection.gpus, self.cfg.gpu_index);
@@ -78,10 +75,38 @@ impl IveApp {
                     dropdown::scale_options(),
                     cx,
                 ),
-                self.stepper("推理分辨率", "image_size", self.resolution_label(status.img_size), 320, cx),
-                self.stepper_bar("置信度", "confidence", format!("{:.2}", self.cfg.confidence), 5, ratio(self.cfg.confidence, 0.05, 0.95), cx),
-                self.stepper_bar("帧间隔", "frame", format!("{} ms", self.cfg.frame_interval_ms), 8, ratio(self.cfg.frame_interval_ms as f32, 0.0, 100.0), cx),
-                self.stepper_bar("线程延时", "loop_delay", format!("{} ms", self.cfg.loop_delay_ms), 1, ratio(self.cfg.loop_delay_ms as f32, 0.0, 100.0), cx),
+                self.slider_row(
+                    "推理分辨率",
+                    "image_size",
+                    self.cfg.image_size as f32,
+                    SliderSpec::new(0.0, 1280.0, 320.0, 0, " px").with_zero_label("自动"),
+                    false,
+                    cx,
+                ),
+                self.slider_row(
+                    "置信度",
+                    "confidence",
+                    self.cfg.confidence,
+                    SliderSpec::new(0.05, 0.95, 0.05, 2, ""),
+                    false,
+                    cx,
+                ),
+                self.slider_row(
+                    "帧间隔",
+                    "frame",
+                    self.cfg.frame_interval_ms as f32,
+                    SliderSpec::integer(0, 100, " ms"),
+                    false,
+                    cx,
+                ),
+                self.slider_row(
+                    "线程延时",
+                    "loop_delay",
+                    self.cfg.loop_delay_ms as f32,
+                    SliderSpec::integer(0, 100, " ms"),
+                    false,
+                    cx,
+                ),
             ],
         );
 
@@ -101,9 +126,30 @@ impl IveApp {
             Some(fov_badge.clone()),
             ACCENT,
             vec![
-                self.stepper_bar("垂直 FOV", "vfov", format!("{:.1}°", self.cfg.vfov), 5, ratio(self.cfg.vfov, 20.0, 170.0), cx),
-                self.stepper_bar("水平速度", "speed_x", format!("{}", self.cfg.speed_x), 50, ratio(self.cfg.speed_x as f32, 50.0, 8000.0), cx),
-                self.stepper_bar("垂直速度", "speed_y", format!("{}", self.cfg.speed_y), 50, ratio(self.cfg.speed_y as f32, 50.0, 8000.0), cx),
+                self.slider_row(
+                    "垂直 FOV",
+                    "vfov",
+                    self.cfg.vfov,
+                    SliderSpec::new(20.0, 170.0, 1.0, 1, "°"),
+                    false,
+                    cx,
+                ),
+                self.slider_row(
+                    "水平速度",
+                    "speed_x",
+                    self.cfg.speed_x as f32,
+                    SliderSpec::new(50.0, 8000.0, 10.0, 0, ""),
+                    false,
+                    cx,
+                ),
+                self.slider_row(
+                    "垂直速度",
+                    "speed_y",
+                    self.cfg.speed_y as f32,
+                    SliderSpec::new(50.0, 8000.0, 10.0, 0, ""),
+                    false,
+                    cx,
+                ),
             ],
         );
 

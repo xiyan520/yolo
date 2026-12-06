@@ -45,6 +45,9 @@ mod pages_models_hero;
 mod pages_overlay;
 mod pages_params;
 mod select;
+mod slider;
+mod slider_actions;
+mod slider_spec;
 mod text_field;
 mod theme;
 mod widgets;
@@ -52,6 +55,7 @@ mod widgets;
 pub(super) use app::IveApp;
 pub(super) use jobs::{with_store, Pending};
 pub(super) use page::{ClassBatch, JobResult, LogFilter, Page};
+use slider_spec::SliderSpec;
 pub(super) use theme::*;
 
 pub use entry::run;

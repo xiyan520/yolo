@@ -1,7 +1,5 @@
 use super::*;
 
-use super::cards::ratio;
-
 impl IveApp {
     /// 瞄准：范围、部位、吸附、拉枪与人味。
     pub(super) fn aim_page(&mut self, stacked: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
@@ -10,9 +8,9 @@ impl IveApp {
             Some(self.range_label(self.cfg.range_hotkey1)),
             MUTED,
             vec![
-                self.stepper_bar("热键1范围", "range1", self.range_label(self.cfg.range_hotkey1), 1, ratio(self.cfg.range_hotkey1 as f32, 10.0, 200.0), cx),
-                self.stepper_bar("热键2范围", "range2", self.range_label(self.cfg.range_hotkey2), 1, ratio(self.cfg.range_hotkey2 as f32, 10.0, 200.0), cx),
-                self.stepper_bar("狙击范围", "sniper_range", self.range_label(self.cfg.sniper_range), 1, ratio(self.cfg.sniper_range as f32, 10.0, 200.0), cx),
+                self.slider_row("热键1范围", "range1", self.cfg.range_hotkey1 as f32, SliderSpec::percent(10, 200), false, cx),
+                self.slider_row("热键2范围", "range2", self.cfg.range_hotkey2 as f32, SliderSpec::percent(10, 200), false, cx),
+                self.slider_row("狙击范围", "sniper_range", self.cfg.sniper_range as f32, SliderSpec::percent(10, 200), false, cx),
                 self.select_row(
                     "瞄准热键循环",
                     "aim_hotkey_cycle",
@@ -50,9 +48,9 @@ impl IveApp {
             Some(part_badge),
             OK,
             vec![
-                self.stepper_bar("瞄准部位", "aim_part", format!("{} · {}", self.cfg.aim_part, crate::aim::part_label(self.cfg.aim_part)), 1, ratio(self.cfg.aim_part as f32, -5.0, 5.0), cx),
-                self.stepper_bar("瞄准部位2", "aim_part2", format!("{} · {}", self.cfg.aim_part2, crate::aim::part_label(self.cfg.aim_part2)), 1, ratio(self.cfg.aim_part2 as f32, -5.0, 5.0), cx),
-                self.stepper_bar("狙击部位", "sniper_part", format!("{} · {}", self.cfg.sniper_part, crate::aim::part_label(self.cfg.sniper_part)), 1, ratio(self.cfg.sniper_part as f32, -5.0, 5.0), cx),
+                self.slider_row("瞄准部位", "aim_part", self.cfg.aim_part as f32, SliderSpec::part(), false, cx),
+                self.slider_row("瞄准部位2", "aim_part2", self.cfg.aim_part2 as f32, SliderSpec::part(), false, cx),
+                self.slider_row("狙击部位", "sniper_part", self.cfg.sniper_part as f32, SliderSpec::part(), false, cx),
                 self.toggle_row("瞄准部位2跟随", "aim_part2_follow", self.cfg.aim_part2_follow, cx),
                 self.toggle_row("狙击部位跟随", "sniper_follow", self.cfg.sniper_follow, cx),
                 self.select_row(
@@ -73,9 +71,9 @@ impl IveApp {
                     ],
                     cx,
                 ),
-                self.stepper_bar("瞄准死区", "deadzone", format!("{} px", self.cfg.aim_deadzone), 1, ratio(self.cfg.aim_deadzone as f32, 0.0, 32.0), cx),
-                self.stepper_bar("最大步长", "max_step", if self.cfg.aim_max_step > 0 { format!("{}", self.cfg.aim_max_step) } else { "不限".to_string() }, 10, ratio(self.cfg.aim_max_step as f32, 0.0, 400.0), cx),
-                self.stepper_bar("水平偏移", "offset_x", format!("{}", self.cfg.offset_x), 1, ratio(self.cfg.offset_x as f32, -5.0, 5.0), cx),
+                self.slider_row("瞄准死区", "deadzone", self.cfg.aim_deadzone as f32, SliderSpec::integer(0, 32, " px"), false, cx),
+                self.slider_row("最大步长", "max_step", self.cfg.aim_max_step as f32, SliderSpec::new(0.0, 400.0, 10.0, 0, " px").with_zero_label("不限"), false, cx),
+                self.slider_row("水平偏移", "offset_x", self.cfg.offset_x as f32, SliderSpec::new(-5.0, 5.0, 1.0, 0, " px"), false, cx),
             ],
         );
 
@@ -90,26 +88,19 @@ impl IveApp {
             Some(format!("叠加预测 {predict_text}")),
             ACCENT,
             vec![
-                self.stepper_bar(
+                self.slider_row(
                     "拉枪档位",
                     "aim_speed",
-                    format!("{}", self.cfg.speed_level()),
-                    1,
-                    ratio(self.cfg.speed_level() as f32, 1.0, 20.0),
+                    self.cfg.speed_level() as f32,
+                    SliderSpec::integer(1, 20, " 档"),
+                    false,
                     cx,
                 ),
-                self.stepper_bar(
-                    "吸附强度",
-                    "adsorb",
-                    format!("{}%", self.cfg.aim_adsorb),
-                    10,
-                    ratio(self.cfg.aim_adsorb as f32, 0.0, 100.0),
-                    cx,
-                ),
-                self.stepper_bar("瞄准抖动", "jitter", format!("±{} px", self.cfg.aim_jitter), 1, ratio(self.cfg.aim_jitter as f32, 0.0, 8.0), cx),
-                self.stepper_bar("人味抖动", "humanize_sigma", format!("{}%", self.cfg.humanize_sigma), 1, ratio(self.cfg.humanize_sigma as f32, 0.0, 40.0), cx),
-                self.stepper_bar("人味过冲", "humanize_overshoot", format!("{}%", self.cfg.humanize_overshoot), 1, ratio(self.cfg.humanize_overshoot as f32, 0.0, 20.0), cx),
-                self.stepper_bar("人味步长", "humanize_step", format!("{}px", self.cfg.humanize_max_step), 10, ratio(self.cfg.humanize_max_step as f32, 0.0, 200.0), cx),
+                self.slider_row("吸附强度", "adsorb", self.cfg.aim_adsorb as f32, SliderSpec::percent(0, 100), false, cx),
+                self.slider_row("瞄准抖动", "jitter", self.cfg.aim_jitter as f32, SliderSpec::integer(0, 8, " px").with_prefix("±"), false, cx),
+                self.slider_row("人味抖动", "humanize_sigma", self.cfg.humanize_sigma as f32, SliderSpec::percent(0, 40), false, cx),
+                self.slider_row("人味过冲", "humanize_overshoot", self.cfg.humanize_overshoot as f32, SliderSpec::percent(0, 20), false, cx),
+                self.slider_row("人味步长", "humanize_step", self.cfg.humanize_max_step as f32, SliderSpec::new(0.0, 200.0, 10.0, 0, " px"), false, cx),
             ],
         );
 

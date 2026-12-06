@@ -83,7 +83,7 @@ impl IveApp {
                     .text_color(rgb(if open { ACCENT } else { MUTED }))
                     .child(if open { "▲" } else { "▼" }),
             )
-            .on_mouse_up(gpui::MouseButton::Left, cx.listener(move |this, _: &gpui::MouseUpEvent, window, cx| {
+            .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |this, _: &gpui::MouseDownEvent, window, cx| {
                 if !this.armed() {
                     return;
                 }
