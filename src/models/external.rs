@@ -9,7 +9,9 @@ impl ModelStore {
         let lower = id.to_lowercase();
         let direct = [
             exe_dir.join("Resources").join(format!("{id}.onnx")),
+            exe_dir.join("Resources").join(format!("{id}.mbonx")),
             exe_dir.join(format!("{id}.onnx")),
+            exe_dir.join(format!("{id}.mbonx")),
         ];
         for path in direct {
             if path.exists() {
@@ -20,8 +22,11 @@ impl ModelStore {
         let mods = exe_dir.join("Mods");
         let candidates = [
             mods.join(format!("{id}.onnx")),
+            mods.join(format!("{id}.mbonx")),
             mods.join(id).join(format!("{id}.onnx")),
+            mods.join(id).join(format!("{id}.mbonx")),
             mods.join(id).join("model.onnx"),
+            mods.join(id).join("model.mbonx"),
         ];
         for path in candidates {
             if path.exists() {
@@ -35,12 +40,7 @@ impl ModelStore {
                 let mut found: Vec<PathBuf> = read
                     .flatten()
                     .map(|entry| entry.path())
-                    .filter(|path| {
-                        path.extension()
-                            .and_then(|e| e.to_str())
-                            .map(|e| e.eq_ignore_ascii_case("onnx"))
-                            .unwrap_or(false)
-                    })
+                    .filter(|path| is_model_file(path))
                     .collect();
                 found.sort();
                 if let Some(path) = found.into_iter().next() {
@@ -66,12 +66,7 @@ impl ModelStore {
                     stack.push(path);
                     continue;
                 }
-                if path
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .map(|e| !e.eq_ignore_ascii_case("onnx"))
-                    .unwrap_or(true)
-                {
+                if !is_model_file(&path) {
                     continue;
                 }
                 let stem = path

@@ -18,16 +18,23 @@ impl ModelStore {
             let registered = registered.is_some();
 
             if !dest.exists() {
-                fs::write(&dest, model.bytes)
+                // Ship the built-in models as the same machine-bound container
+                // as external `.mbonx`, so the library never holds raw ONNX.
+                let container = super::encrypted::encrypt_bytes(model.bytes)
+                    .with_context(|| format!("加密内置模型 {}", model.id))?;
+                fs::write(&dest, &container)
                     .with_context(|| format!("写入内置模型 {}", dest.display()))?;
             }
 
+            let file_bytes = fs::metadata(&dest)
+                .map(|meta| meta.len())
+                .unwrap_or(model.bytes.len() as u64);
             let probe = ModelProbe {
                 kind: model.kind,
                 image_size: model.image_size,
                 num_classes: model.num_classes,
                 output_shape: model.output_shape.to_string(),
-                file_bytes: model.bytes.len() as u64,
+                file_bytes,
             };
 
             if registered {
@@ -46,7 +53,7 @@ impl ModelStore {
         Ok(installed)
     }
 
-    /// Imports every `.onnx` in `dir` (top level only).
+    /// Imports every `.onnx` / `.mbonx` in `dir` (top level only).
     /// Returns the names that were added plus the failures.
     pub fn import_folder(&mut self, dir: &Path) -> (Vec<String>, Vec<String>) {
         let mut added = Vec::new();
@@ -59,11 +66,7 @@ impl ModelStore {
             .flatten()
             .map(|entry| entry.path())
             .filter(|path| {
-                path.is_file()
-                    && path
-                        .extension()
-                        .and_then(|e| e.to_str())
-                        .is_some_and(|e| e.eq_ignore_ascii_case("onnx"))
+                path.is_file() && is_model_file(path)
             })
             .collect();
         files.sort();
@@ -163,8 +166,8 @@ impl ModelStore {
             .and_then(|e| e.to_str())
             .map(|s| s.to_lowercase())
             .unwrap_or_default();
-        if ext != "onnx" {
-            bail!("模型文件必须是 .onnx 格式");
+        if ext != "onnx" && ext != "mbonx" {
+            bail!("模型文件必须是 .onnx 或 .mbonx 格式");
         }
 
         let name = name.trim();
@@ -193,7 +196,7 @@ impl ModelStore {
             bail!("已存在名为 \"{name}\" 的模型");
         }
 
-        let file_name = format!("{id}.onnx");
+        let file_name = format!("{id}.{ext}");
         let dest = self.dir.join(&file_name);
         if source != dest.as_path() {
             fs::copy(source, &dest).with_context(|| format!("复制模型到 {}", dest.display()))?;

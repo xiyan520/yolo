@@ -11,7 +11,7 @@
 //! never feed on its own drawing.
 
 use anyhow::{Context, Result};
-use windows::core::w;
+use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{
     COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM,
 };
@@ -77,7 +77,12 @@ impl Overlay {
 
         unsafe {
             let instance = GetModuleHandleW(None).context("GetModuleHandleW")?;
-            let class_name = w!("IveRsOverlay");
+            // The original tried to rename the class through a non-existent
+            // `user32!SetClassName`; registering the disguised name directly
+            // achieves the same intent.
+            let class = crate::disguise::overlay_class(disguise);
+            let class_wide: Vec<u16> = class.encode_utf16().chain(std::iter::once(0)).collect();
+            let class_name = PCWSTR(class_wide.as_ptr());
 
             let mut wc = WNDCLASSW::default();
             wc.lpfnWndProc = Some(wndproc);

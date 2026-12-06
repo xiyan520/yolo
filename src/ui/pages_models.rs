@@ -48,7 +48,7 @@ impl IveApp {
             div().p_8().rounded_lg().bg(rgb(PANEL)).border_1().border_color(rgb(BORDER)).shadow_sm()
                 .flex().flex_col().items_center().gap_2()
                 .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child("模型库为空"))
-                .child(div().text_xs().text_color(rgb(MUTED)).child("点击上方「＋ 添加模型」或「扫描内置」导入 .onnx 模型"))
+                .child(div().text_xs().text_color(rgb(MUTED)).child("点击上方「＋ 添加模型」或「扫描内置」导入 .onnx / .mbonx 模型"))
         } else {
             let header = div()
                 .flex().flex_row().items_center().justify_between().gap_4()

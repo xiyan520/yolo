@@ -15,8 +15,8 @@ Windows 上的实时视觉目标检测与瞄准辅助引擎。Rust 编写，ONNX
 - **瞄准**：部位瞄准点、水平偏移、贴边修正、收敛比档位、弧线路径、拟人化、单帧步长；不足 1 count 的余量跨帧保留。
 - **输出**：Win32、G HUB、KMBox、MAKCU、GVInput、HIDMaestro、外部 HID 七种鼠标后端；压枪、自动扳机。
 - **界面**：GPUI 控制台，包含模型库、推理设置、参数设置、其他设置、运行日志五个页面。
-- **伪装**：`System Monitor` / 随机辅助工具窗口标题、`ThreadHideFromDebugger`、只画锁定目标、`WDA_EXCLUDEFROMCAPTURE` 反截图/防录制。
-- **模型库**：`%APPDATA%\DesktopHelper\Models` + `models.json`；支持导入、扫描、删除、ONNX 元数据类别名和每模型类别开关。
+- **伪装**：`System Monitor` / 随机辅助工具窗口标题与窗口类、`ThreadHideFromDebugger` + 调试端口/PEB 清理、只画锁定目标、`WDA_EXCLUDEFROMCAPTURE` 反截图/防录制。
+- **模型库**：`%APPDATA%\DesktopHelper\Models` + `models.json`；支持 `.onnx` / 机器码容器 `.mbonx` 导入、扫描、删除、ONNX 元数据类别名和每模型类别开关。
 - **诊断**：`--replay` 离线截图、`IVE_*` 环境变量、文件日志与界面日志页。
 
 ## 工作流
@@ -84,7 +84,7 @@ cargo check --release --locked
 cargo build --release --locked
 ```
 
-产物为 `target/release/ive-rs.exe`。把 `onnxruntime.dll`、`DirectML.dll`（以及可选的 `gh.dll`）复制到 exe 同目录即可运行。Release 构建是 GUI 程序，不弹控制台；`--replay` 会临时分配一个控制台用于输出。
+产物为 `target/release/ive-rs.exe`。把 `onnxruntime.dll`、`DirectML.dll`（以及可选的 `gh.dll`）复制到 exe 同目录即可运行。Release 构建是 GUI 程序，不弹控制台；`--replay` 和 `--encrypt-model` 会临时分配一个控制台用于输出。
 
 ## 运行
 
@@ -141,9 +141,17 @@ KMBox / MAKCU 的每步时间预算由 `kmnetms` 控制（默认 10 ms）。后�
 | 1 | `System Monitor`（原版 UI 使用的主题名） |
 | 2 | 每次创建窗口时从原版标题池随机取一个：`Helper Tool` / `System Monitor` / `Display Helper` / `Color Adjuster` / `Screen Overlay` / `Monitor Tool` |
 
-原版 `OverlayWindow` 还会用 `user32!SetClassName` 把窗口类改成 `Static` / `Button` / `Edit` / `ScrollBar` / `ToolTip` 之一；user32 并没有这个导出，调用会抛异常并被静默吞掉，所以窗口类实际从未改变。本项目保留这份名单作为逆向记录，不重复这个无效调用。
+原版 `OverlayWindow` 还会用 `user32!SetClassName` 把窗口类改成 `Static` / `Button` / `Edit` / `ScrollBar` / `ToolTip` 之一；user32 并没有这个导出，调用会抛异常并被静默吞掉，所以窗口类实际从未改变。本项目保留这份名单作为逆向记录，并改为在注册窗口类时直接使用伪装名（`System Monitor` / `Helper Tool` / `Display Helper` / `Color Adjuster` / `Screen Overlay` / `Monitor Tool`），关闭伪装时仍是 `IveRsOverlay`。
 
-叠加层窗口沿用原版的扩展样式：`WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`（0x80000 | 0x20 | 0x80 | 0x8000000），因此不出现在任务栏 / Alt-Tab，也不接收鼠标。原版 `ProcessHider` 在当前线程调用 `NtSetInformationThread(ThreadHideFromDebugger = 17)`；伪装方式非 0 时同样执行。
+叠加层窗口沿用原版的扩展样式：`WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`（0x80000 | 0x20 | 0x80 | 0x8000000），因此不出现在任务栏 / Alt-Tab，也不接收鼠标。
+
+进程伪装在 `ProcessHider` 的基础上补全：
+
+- `NtSetInformationThread(ThreadHideFromDebugger = 17)`；
+- `NtSetInformationProcess` 清空 `ProcessDebugPort`(7)、`ProcessDebugFlags`(31)、`ProcessDebugObjectHandle`(30)；
+- 清空 `PEB.BeingDebugged`（偏移 2）和 `PEB.NtGlobalFlag` 的堆调试位（x64 0xBC / x86 0x68）。
+
+这样 `IsDebuggerPresent`、`CheckRemoteDebuggerPresent` 和 `NtQueryInformationProcess` 的调试查询都会报告“未调试”。伪装方式为 0 时以上全部跳过。
 
 反截图/防录制：原版核心把 `反截图` 和 `防录制` 强制为 `true`，本实现对自身所有顶层窗口调用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`，截图和录制都不会包含主界面或叠加层。
 
@@ -162,12 +170,22 @@ KMBox / MAKCU 的每步时间预算由 `kmnetms` 控制（默认 10 ms）。后�
 
 外部模型查找顺序（`扫描内置` 按 id 查找）：
 
-1. `<exe>\Resources\<id>.onnx`
-2. `<exe>\<id>.onnx`
-3. `<exe>\Mods\<id>.onnx`、`<exe>\Mods\<id>\<id>.onnx`、`<exe>\Mods\<id>\model.onnx`
-4. `Mods` 下文件名包含该 id 的任意 `.onnx`
+1. `<exe>\Resources\<id>.onnx` / `<id>.mbonx`
+2. `<exe>\<id>.onnx` / `<id>.mbonx`
+3. `<exe>\Mods\<id>.onnx`、`<exe>\Mods\<id>.mbonx`、`<exe>\Mods\<id>\<id>.onnx`、`<exe>\Mods\<id>\model.onnx`
+4. `Mods` 下文件名包含该 id 的任意 `.onnx` / `.mbonx`
 
-也可以把任意 `.onnx` 放进 `<exe>\Mods\`，启动时按文件名自动注册（文件名即 id）。
+也可以把任意 `.onnx` / `.mbonx` 放进 `<exe>\Mods\`，启动时按文件名自动注册（文件名即 id）。
+
+### 加密模型（.mbonx）
+
+原版 `MachineCodeService` 的容器格式已完整移植：`PDAIMBEN` 头、32 字节 salt、16 字节 IV、AES-256-CBC/PKCS7 密文、版本号、机器码 SHA-256，以及 v3 的可选过期时间。密钥为 `PBKDF2-HMAC-SHA256(机器码, salt, 100000)`；原版发布版把机器码硬编码为 `8F4C2B9D-7A31-4E26-B18C-90D4A77E5B39`，所以该格式实际是固定密钥而非硬件绑定，本项目保持同样行为以兼容旧模型。
+
+加载 `.mbonx` 时在内存中解密后直接交给 ONNX Runtime（`commit_from_memory`），不写临时 ONNX 文件；原版会写 `%TEMP%\PDAI_GUI_TempModels\..._decrypted_....onnx` 并在 Dispose 时删除。模型库导入、`Mods` 扫描、模型探测都支持该格式。内置模型首次安装时也会加密成 `.mbonx`，模型库目录不再落盘原始 ONNX。生成加密模型：
+
+```bash
+ive-rs.exe --encrypt-model model.onnx model.mbonx
+```
 
 输出格式默认从 ONNX 元数据自动判断（`names`、`task`、`end2end`、`nms` 和输出轴）。元数据不足时，在「模型库 → 编辑模型参数」里指定：原始类别分数、原始 YOLOv5、成品 xyxy、像素 cxcywh、归一化 cxcywh。
 
@@ -208,9 +226,10 @@ KMBox / MAKCU 的每步时间预算由 `kmnetms` 控制（默认 10 ms）。后�
 
 ```bash
 ive-rs.exe --replay screenshot.png
+ive-rs.exe --encrypt-model model.onnx model.mbonx
 ```
 
-`--replay` 不启动引擎和界面，用当前配置的模型对图片跑一次检测，打印每个类别的最高分和框数量；预处理与实时模式一致。配合 `IVE_BENCH=<次数>` 可以测稳态耗时：
+`--replay` 不启动引擎和界面，用当前配置的模型对图片跑一次检测，打印每个类别的最高分和框数量；预处理与实时模式一致。`--encrypt-model` 把普通 `.onnx` 封装成 `.mbonx` 后退出。配合 `IVE_BENCH=<次数>` 可以测稳态耗时：
 
 | 环境变量 | 作用 |
 | --- | --- |
@@ -221,7 +240,7 @@ ive-rs.exe --replay screenshot.png
 | `IVE_AIM_TRACE=1` | 每帧打印瞄准输入/输出（部位、误差、速度、输出 counts、时长） |
 | `IVE_ORT_PROFILE=<prefix>` | 打开 ONNX Runtime per-node 性能分析 |
 
-日志写在 exe 同目录的 `ive-rs.log`，界面「运行日志」页读取内存环形缓冲，可按级别筛选和导出。常见标签：`[engine]` 帧率/框数/候选/目标，`[perf]` 捕获/预处理/推理/后处理耗时，`[lock]` 无候选原因，`[edge]` 瞄准输出，`[capture]` 截屏回退。
+日志默认写在 exe 同目录的 `ive-rs.log`；`伪装方式` 非 0 时改用 `system_monitor.log`。界面「运行日志」页读取内存环形缓冲，可按级别筛选和导出。常见标签：`[engine]` 帧率/框数/候选/目标，`[perf]` 捕获/预处理/推理/后处理耗时，`[lock]` 无候选原因，`[edge]` 瞄准输出，`[capture]` 截屏回退。
 
 ## 开发
 

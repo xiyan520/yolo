@@ -105,16 +105,29 @@ pub(super) fn open_session(shared: &Shared, cfg: &Config) -> Result<Session> {
     drop(store);
 
     let entry = resolved.entry.clone();
-    let detector = Detector::new(
-        &resolved.path,
-        &entry,
-        cfg.image_size,
-        // 推理层留低一档的门槛，真正的阈值在 `keep_prediction` 里卡：模型自带的
-        // 分数截断若与界面上的「置信度」相同，预热点会被重复卡两次。
-        cfg.confidence.max(0.01) * 0.4,
-        cfg.device,
-        cfg.gpu_index,
-    )
+    let decrypted = crate::models::encrypted::load(&resolved.path)
+        .with_context(|| format!("解密模型 {}", entry.name))?;
+    let detector = match &decrypted {
+        Some(bytes) => Detector::new_from_bytes(
+            bytes,
+            &entry.name,
+            &entry,
+            cfg.image_size,
+            cfg.confidence.max(0.01) * 0.4,
+            cfg.device,
+            cfg.gpu_index,
+        ),
+        None => Detector::new(
+            &resolved.path,
+            &entry,
+            cfg.image_size,
+            // 推理层留低一档的门槛，真正的阈值在 `keep_prediction` 里卡：模型自带的
+            // 分数截断若与界面上的「置信度」相同，预热点会被重复卡两次。
+            cfg.confidence.max(0.01) * 0.4,
+            cfg.device,
+            cfg.gpu_index,
+        ),
+    }
     .with_context(|| format!("初始化推理器 ({})", entry.name))?;
     let capture_size = scaled_capture_size(&cfg, detector.img_size);
     let diagnostic = diagnose(

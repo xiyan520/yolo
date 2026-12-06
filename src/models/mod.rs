@@ -5,7 +5,7 @@
 //!
 //! ```text
 //! %APPDATA%\DesktopHelper\Models\models.json   index (List<ModelInfo>)
-//! %APPDATA%\DesktopHelper\Models\custom_XXXXXXXX.onnx
+//! %APPDATA%\DesktopHelper\Models\custom_XXXXXXXX.onnx   (or .mbonx)
 //! ```
 
 use std::fs;
@@ -252,6 +252,14 @@ pub fn format_bytes(bytes: u64) -> String {
     } else {
         "—".to_string()
     }
+}
+
+pub(crate) mod encrypted;
+/// Plain `.onnx` or the machine-bound `.mbonx` container.
+pub(crate) fn is_model_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("onnx") || e.eq_ignore_ascii_case("mbonx"))
 }
 
 mod external;

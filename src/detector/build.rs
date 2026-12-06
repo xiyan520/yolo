@@ -2,6 +2,11 @@ use super::*;
 
 use crate::models::ModelEntry;
 
+enum ModelSource<'a> {
+    Path(&'a Path),
+    Bytes(&'a [u8]),
+}
+
 impl Detector {
     /// A fixed graph dictates the size. For dynamic graphs the requested size
     /// takes precedence over the model library's size hint.
@@ -16,7 +21,48 @@ impl Detector {
         if !model_path.exists() {
             anyhow::bail!("model not found: {}", model_path.display());
         }
+        Self::build(
+            ModelSource::Path(model_path),
+            &model_path.display().to_string(),
+            entry,
+            requested_size,
+            conf,
+            device,
+            gpu_index,
+        )
+    }
 
+    /// Decrypted `.mbonx` path: ONNX Runtime consumes the bytes directly, so no
+    /// plaintext model is written to disk.
+    pub fn new_from_bytes(
+        bytes: &[u8],
+        label: &str,
+        entry: &ModelEntry,
+        requested_size: i32,
+        conf: f32,
+        device: i32,
+        gpu_index: i32,
+    ) -> Result<Self> {
+        Self::build(
+            ModelSource::Bytes(bytes),
+            label,
+            entry,
+            requested_size,
+            conf,
+            device,
+            gpu_index,
+        )
+    }
+
+    fn build(
+        source: ModelSource<'_>,
+        label: &str,
+        entry: &ModelEntry,
+        requested_size: i32,
+        conf: f32,
+        device: i32,
+        gpu_index: i32,
+    ) -> Result<Self> {
         // Provider preference: TensorRT → DirectML → CPU. Each step is tried for
         // real; a failure logs why and drops to the next one, so a bad setting can
         // never leave the engine without a session.
@@ -36,7 +82,7 @@ impl Detector {
         let mut gpu_index = gpu_index;
         let mut built = None;
         while built.is_none() {
-            match Self::create_session(model_path, provider, gpu_index) {
+            match Self::create_session(&source, provider, gpu_index) {
                 Ok(session) => built = Some(session),
                 Err(err) => {
                     let next = match provider {
@@ -83,7 +129,7 @@ impl Detector {
         let layout = signature.layout;
         crate::logln!(
             "[detector] {} loaded ({device_label}), input {img_size}x{img_size}, output {:?} · {} · {} 类",
-            model_path.display(),
+            label,
             signature.output,
             layout.format.label(),
             layout.classes,
@@ -114,7 +160,11 @@ impl Detector {
         })
     }
 
-    fn create_session(path: &Path, provider: Provider, gpu_index: i32) -> Result<Session> {
+    fn create_session(
+        source: &ModelSource<'_>,
+        provider: Provider,
+        gpu_index: i32,
+    ) -> Result<Session> {
         let builder = Session::builder()
             .context("onnxruntime session builder")?
             .with_optimization_level(GraphOptimizationLevel::Level3)?
@@ -161,9 +211,14 @@ impl Detector {
             }
         };
 
-        builder
-            .commit_from_file(path)
-            .with_context(|| format!("load onnx model {}", path.display()))
+        match source {
+            ModelSource::Path(path) => builder
+                .commit_from_file(*path)
+                .with_context(|| format!("load onnx model {}", path.display())),
+            ModelSource::Bytes(bytes) => builder
+                .commit_from_memory(bytes)
+                .context("load decrypted onnx model"),
+        }
     }
 
     pub fn class_count(&self) -> usize {

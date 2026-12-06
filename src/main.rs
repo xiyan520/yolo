@@ -54,13 +54,27 @@ fn replay_request() -> Option<std::path::PathBuf> {
     None
 }
 
+/// `--encrypt-model <plain.onnx> <out.mbonx>`: wrap a model in the original
+/// machine-bound container and exit.
+fn encrypt_request() -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--encrypt-model" {
+            let source = args.next()?;
+            let destination = args.next()?;
+            return Some((source.into(), destination.into()));
+        }
+    }
+    None
+}
+
 fn main() -> Result<()> {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         timeBeginPeriod(1);
     }
-    if replay_request().is_some() {
-        // The release build has no console; replay mode needs one to print into.
+    if replay_request().is_some() || encrypt_request().is_some() {
+        // The release build has no console; these CLI modes need one to print into.
         unsafe {
             let _ = windows::Win32::System::Console::AllocConsole();
         }
@@ -71,6 +85,11 @@ fn main() -> Result<()> {
 }
 
 fn run() -> Result<()> {
+    if let Some((source, destination)) = encrypt_request() {
+        crate::models::encrypted::encrypt_file(&source, &destination)?;
+        eprintln!("已生成加密模型 {}", destination.display());
+        return Ok(());
+    }
     if let Some(image) = replay_request() {
         // Offline diagnosis: no window, no engine thread, just the model.
         let cfg = Config::load_or_create(&Config::path());
@@ -90,24 +109,35 @@ fn run() -> Result<()> {
         return outcome;
     }
 
-    crate::logln!("==============================================");
-    crate::logln!(" ive-rs 2.0  (Rust rewrite of IVE.exe)");
-    crate::logln!(" GPUI front-end · ONNX Runtime · model library");
-    crate::logln!("==============================================");
-
-    // File + in-memory log lives next to the executable.
+    // File + in-memory log lives next to the executable. The file name follows
+    // 伪装方式 so a disguised install does not advertise itself in its logs.
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
         .unwrap_or_else(|| std::path::PathBuf::from("."));
-    log::init(exe_dir.join("ive-rs.log"));
-
     let cfg_path = Config::path();
     let mut cfg = Config::load_or_create(&cfg_path);
+    let log_name = if cfg.disguise == crate::config::DISGUISE_OFF {
+        "ive-rs.log"
+    } else {
+        "system_monitor.log"
+    };
+    log::init(exe_dir.join(log_name));
+    if cfg.disguise == crate::config::DISGUISE_OFF {
+        crate::logln!("==============================================");
+        crate::logln!(" ive-rs 2.0  (Rust rewrite of IVE.exe)");
+        crate::logln!(" GPUI front-end · ONNX Runtime · model library");
+        crate::logln!("==============================================");
+    } else {
+        crate::logln!("==============================================");
+        crate::logln!(" System Monitor 1.0");
+        crate::logln!(" System utility front-end");
+        crate::logln!("==============================================");
+    }
     crate::logln!("[config] {}", cfg_path.display());
     if cfg.disguise != crate::config::DISGUISE_OFF {
-        crate::disguise::hide_thread_from_debugger();
-        crate::logln!("[disguise] 当前线程已设置 ThreadHideFromDebugger(17)");
+        crate::disguise::hide_process_from_debugger();
+        crate::logln!("[disguise] 已隐藏调试线程并清除 PEB / 调试端口状态");
     }
 
     let mut store = ModelStore::load();

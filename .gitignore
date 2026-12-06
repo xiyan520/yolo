@@ -11,6 +11,8 @@ config.json
 # 模型权重：体积大且来自第三方，不入库。
 # 构建需要本地放置 assets/sjz1.onnx 与 assets/v26m.onnx（presets.rs include_bytes!）。
 /assets/*.onnx
+# 机器码加密模型（.mbonx）同样不入库。
+*.mbonx
 
 # 对原程序的反编译参考（第三方代码，仅本地保留）
 /analysis_edge/

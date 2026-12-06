@@ -67,7 +67,11 @@ impl IveApp {
             .child(
                 div().flex().flex_col().min_w(px(0.0)).gap_0p5()
                     .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(format!("显示 {} / {} 条记录", lines.len(), all_lines.len())))
-                    .child(div().text_xs().truncate().text_color(rgb(MUTED)).child(exe_dir.join("ive-rs.log").to_string_lossy().to_string())),
+                    .child(div().text_xs().truncate().text_color(rgb(MUTED)).child(
+                        crate::log::path()
+                            .map(|path| path.to_string_lossy().to_string())
+                            .unwrap_or_else(|| exe_dir.join("ive-rs.log").to_string_lossy().to_string()),
+                    )),
             )
             .child(
                 div().flex().flex_row().flex_wrap().items_center().gap_2()
@@ -87,7 +91,13 @@ impl IveApp {
                                 .unwrap_or(0),
                         )
                         .replace([':', ' '], "-");
-                        let default_name = format!("ive-rs-{stamp}.log");
+                        let stem = crate::log::path()
+                            .and_then(|path| {
+                                path.file_stem()
+                                    .map(|stem| stem.to_string_lossy().to_string())
+                            })
+                            .unwrap_or_else(|| "ive-rs".to_string());
+                        let default_name = format!("{stem}-{stamp}.log");
                         let Some(target) = rfd::FileDialog::new()
                             .set_title("导出日志")
                             .set_file_name(&default_name)

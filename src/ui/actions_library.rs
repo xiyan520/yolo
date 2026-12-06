@@ -13,7 +13,7 @@ impl IveApp {
         let running = self.job_running.clone();
         std::thread::spawn(move || {
             let mut dialog = rfd::FileDialog::new()
-                .add_filter("ONNX 模型", &["onnx"])
+                .add_filter("ONNX / 加密模型", &["onnx", "mbonx"])
                 .set_title("选择模型文件");
             if let Some(parent) = dialog_parent() {
                 dialog = dialog.set_parent(&parent);

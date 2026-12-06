@@ -49,7 +49,7 @@ pub(super) static BUNDLED: &[Bundled] = &[
         image_size: 320,
         num_classes: 7,
         output_shape: "[1, 11, 2100]",
-        file_name: "sjz1.onnx",
+        file_name: "sjz1.mbonx",
         bytes: include_bytes!("../../assets/sjz1.onnx"),
     },
     Bundled {
@@ -60,7 +60,7 @@ pub(super) static BUNDLED: &[Bundled] = &[
         image_size: 640,
         num_classes: 9,
         output_shape: "[1, 300, 6]",
-        file_name: "v26m.onnx",
+        file_name: "v26m.mbonx",
         bytes: include_bytes!("../../assets/v26m.onnx"),
     },
 ];

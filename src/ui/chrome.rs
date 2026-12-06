@@ -77,7 +77,7 @@ impl IveApp {
                     .border_b_1().border_color(rgb(BORDER))
                     .child(
                         div().flex().flex_row().items_center().justify_between()
-                            .child(div().text_2xl().font_weight(FontWeight::BOLD).text_color(rgb(TEXT)).child("IVE"))
+                            .child(div().text_2xl().font_weight(FontWeight::BOLD).text_color(rgb(TEXT)).child(crate::disguise::brand(self.cfg.disguise)))
                             .when(!compact, |row| {
                                 row.child(
                                     div().px_2().py_0p5().rounded_full()
@@ -87,7 +87,7 @@ impl IveApp {
                             }),
                     )
                     .when(!compact, |box_| {
-                        box_.child(div().text_xs().text_color(rgb(DIM)).child("VISION AIM ENGINE"))
+                        box_.child(div().text_xs().text_color(rgb(DIM)).child(crate::disguise::brand_subtitle(self.cfg.disguise)))
                     }),
             )
             .child(navigation);

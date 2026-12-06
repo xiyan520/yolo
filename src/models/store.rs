@@ -69,7 +69,7 @@ impl ModelStore {
             .unwrap_or_else(|| PathBuf::from("Mods"))
     }
 
-    /// 把 `Mods/` 下的 `.onnx` 按文件名注册进模型库。
+    /// 把 `Mods/` 下的 `.onnx` / `.mbonx` 按文件名注册进模型库。
     /// 已存在同 id、或已指向同一路径的条目跳过；返回本次新注册的 id。
     pub fn register_mods(&mut self) -> Vec<String> {
         let mods = Self::mods_dir();
@@ -81,11 +81,7 @@ impl ModelStore {
             .flatten()
             .map(|entry| entry.path())
             .filter(|path| path.is_file())
-            .filter(|path| {
-                path.extension()
-                    .and_then(|e| e.to_str())
-                    .is_some_and(|e| e.eq_ignore_ascii_case("onnx"))
-            })
+            .filter(|path| is_model_file(path))
             .collect();
         files.sort();
         for path in files {
@@ -162,9 +158,7 @@ impl ModelStore {
                 if name == "models.json" || known.contains(&name) {
                     return false;
                 }
-                path.extension()
-                    .and_then(|e| e.to_str())
-                    .is_some_and(|e| e.eq_ignore_ascii_case("onnx"))
+                is_model_file(path)
             })
             .collect()
     }

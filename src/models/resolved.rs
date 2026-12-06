@@ -19,8 +19,23 @@ pub struct ModelProbe {
 /// Inspect a stored or newly imported ONNX model through the same signature as inference.
 pub(crate) fn probe_model(path: &Path) -> ModelProbe {
     let file_bytes = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-    let Ok(session) = ort::session::Session::builder().and_then(|b| b.commit_from_file(path))
-    else {
+    let decrypted = match super::encrypted::load(path) {
+        Ok(decrypted) => decrypted,
+        Err(err) => {
+            crate::logwarn!("[models] 无法打开 {}: {err:#}", path.display());
+            return ModelProbe {
+                file_bytes,
+                ..ModelProbe::default()
+            };
+        }
+    };
+    let session = match &decrypted {
+        Some(bytes) => ort::session::Session::builder()
+            .and_then(|builder| builder.commit_from_memory(bytes)),
+        None => ort::session::Session::builder()
+            .and_then(|builder| builder.commit_from_file(path)),
+    };
+    let Ok(session) = session else {
         return ModelProbe {
             file_bytes,
             ..ModelProbe::default()
