@@ -126,7 +126,7 @@ impl IveApp {
                     .child(toolbar.flex_shrink_0())
                     .child(
                         div().id("logs-scroll").flex_1().min_h(px(0.0))
-                            .overflow_y_scroll().track_scroll(&self.logs_scroll).scrollbar_width(px(8.0))
+                            .overflow_y_scroll().track_scroll(self.scroll()).scrollbar_width(px(8.0))
                             .child(list),
                     ),
             )

@@ -22,13 +22,6 @@ impl Level {
             Level::Warn => "WARN",
         }
     }
-
-    pub fn color(self) -> u32 {
-        match self {
-            Level::Info => 0xa9b6c8,
-            Level::Warn => 0xe0a458,
-        }
-    }
 }
 
 #[derive(Clone)]

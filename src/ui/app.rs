@@ -1,0 +1,174 @@
+//! UI state shared by every page.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use gpui::{Context, FocusHandle, ScrollHandle};
+
+use crate::config::Config;
+use crate::engine::{CaptureSlot, Shared};
+
+use super::jobs::{with_store, Message, Pending};
+use super::page::{ClassBatch, JobResult, LogFilter, Page};
+
+pub struct IveApp {
+    pub(super) shared: Arc<Shared>,
+    /// 后台任务结果队列（UI 线程轮询消费）。
+    pub(super) jobs: Arc<std::sync::Mutex<Vec<JobResult>>>,
+    /// 已有对话框在后台运行：重复点击直接忽略，不再叠一个。
+    pub(super) job_running: Arc<std::sync::atomic::AtomicBool>,
+    pub(super) page: Page,
+    pub(super) cfg: Config,
+    pub(super) selected: Option<String>,
+    pub(super) model_editor: Option<super::model_modal::ModelEditor>,
+    pub(super) message: Option<Message>,
+    pub(super) pending: Option<Pending>,
+    pub(super) open_dropdown: Option<&'static str>,
+    pub(super) log_filter: LogFilter,
+    pub(super) scrolls: Vec<ScrollHandle>,
+    /// Hotkey slot currently waiting for a key press (mirrors the engine state so
+    /// the row can show it). `Cell` keeps `hotkey_row(&self)` usable.
+    pub(super) capturing: std::cell::Cell<Option<CaptureSlot>>,
+    /// Frames left to keep re-rendering; also keeps the captured key visible.
+    pub(super) watch_frames: u32,
+    /// Clicks before this moment are ignored: the window can surface under a
+    /// resting cursor, and gpui would otherwise deliver a stray click.
+    pub(super) armed_at: Instant,
+    /// One focus handle per inline text field: sharing one makes every field
+    /// track the same focus and show focus styles at once.
+    pub(super) text_focus: [FocusHandle; 5],
+    pub(super) editing: Option<&'static str>,
+    pub(super) edit_buffer: String,
+}
+
+impl IveApp {
+    pub(super) fn new(shared: Arc<Shared>, cx: &mut Context<Self>) -> Self {
+        let cfg = shared.config();
+        let selected = if cfg.current_model.is_empty() {
+            None
+        } else {
+            Some(cfg.current_model.clone())
+        };
+
+        // 后台补全旧模型库条目的图结构数据（类别数、输出张量），不阻塞 UI 线程。
+        let probe_shared = shared.clone();
+        std::thread::spawn(move || {
+            let missing: Vec<(String, std::path::PathBuf)> = with_store(&probe_shared, |store| {
+                store
+                    .entries()
+                    .iter()
+                    .filter(|e| e.output_shape.is_empty() && e.path().is_file())
+                    .map(|e| (e.id.clone(), e.path()))
+                    .collect()
+            })
+            .unwrap_or_default();
+            for (id, path) in missing {
+                let probe = crate::models::probe_model(&path);
+                let _ = with_store(&probe_shared, |store| store.update_probe(&id, &probe));
+            }
+        });
+
+        // 面板需要在没有点击时也能看到引擎侧的变化（热键调部位/偏移、状态数字）：
+        // gpui 没有跨线程唤醒，所以每 200 ms 自轮询一次，`render` 里从 `Shared` 同步。
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(200))
+                    .await;
+                // 后台的对话框/探测任务在这里收口：一次 update 里取结果并通知重绘。
+                if this
+                    .update(cx, |app, cx| {
+                        app.drain_jobs(cx);
+                        cx.notify();
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+
+        let scrolls = (0..Page::ALL.len()).map(|_| ScrollHandle::new()).collect();
+        Self {
+            shared,
+            jobs: Arc::new(std::sync::Mutex::new(Vec::new())),
+            job_running: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            page: Page::Models,
+            cfg,
+            selected,
+            model_editor: None,
+            message: None,
+            pending: None,
+            open_dropdown: None,
+            log_filter: LogFilter::All,
+            scrolls,
+            capturing: std::cell::Cell::new(None),
+            watch_frames: 0,
+            armed_at: Instant::now(),
+            text_focus: [
+                cx.focus_handle(),
+                cx.focus_handle(),
+                cx.focus_handle(),
+                cx.focus_handle(),
+                cx.focus_handle(),
+            ],
+            editing: None,
+            edit_buffer: String::new(),
+        }
+    }
+
+    pub(super) fn focus_for(&self, field: &'static str) -> &FocusHandle {
+        let index = match field {
+            "window_title" => 0,
+            "kmnet_ip" => 1,
+            "kmnet_uuid" => 2,
+            "overlay_target_color" => 3,
+            "overlay_normal_color" => 4,
+            _ => 0,
+        };
+        &self.text_focus[index]
+    }
+
+    /// False during the first moments after the window appears.
+    pub(super) fn armed(&self) -> bool {
+        self.armed_at.elapsed() >= Duration::from_millis(1200)
+    }
+
+    pub(super) fn note(&mut self, text: impl Into<String>, error: bool, cx: &mut Context<Self>) {
+        self.message = Some(Message {
+            text: text.into(),
+            error,
+        });
+        cx.notify();
+    }
+
+    pub(super) fn resolution_label(&self, active_size: usize) -> String {
+        match (self.cfg.image_size, active_size) {
+            (requested, _) if requested > 0 => requested.to_string(),
+            (_, 0) => "自动".to_string(),
+            (_, size) => format!("自动（{size}）"),
+        }
+    }
+
+    pub(super) fn edit_settings(
+        &mut self,
+        edit: impl FnOnce(&mut Config),
+        reload: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(err) = self.shared.edit_settings(edit, reload) {
+            self.note(format!("保存配置失败：{err:#}"), true, cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn scroll(&self) -> &ScrollHandle {
+        &self.scrolls[self.page.index()]
+    }
+
+    /// Used by the class batch buttons in the combat page.
+    pub(super) fn batch(&mut self, action: ClassBatch, cx: &mut Context<Self>) {
+        self.class_batch(action, cx);
+    }
+}

@@ -104,7 +104,7 @@ impl IveApp {
             .id("model-modal-card")
             .occlude()
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .flex().flex_col().w(px(520.0)).max_w(px(620.0)).rounded_lg()
+            .flex().flex_col().w(px(520.0)).max_w(px(620.0)).rounded_3xl()
             .bg(rgb(PANEL)).border_1().border_color(rgb(BORDER_STRONG)).shadow_lg().overflow_hidden()
             .child(
                 div().flex().flex_col().gap_1().px_5().py_4().bg(rgb(PANEL_ELEVATED)).border_b_1().border_color(rgb(BORDER))

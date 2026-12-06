@@ -54,6 +54,8 @@ impl Driver {
                     CaptureSlot::KeyPartDown => cfg.key_part_down = vk,
                     CaptureSlot::KeyOffsetLeft => cfg.key_offset_left = vk,
                     CaptureSlot::KeyOffsetRight => cfg.key_offset_right = vk,
+                    CaptureSlot::SpeedUp => cfg.key_speed_up = vk,
+                    CaptureSlot::SpeedDown => cfg.key_speed_down = vk,
                 });
                 if let Err(err) = self.shared.persist() {
                     crate::logwarn!("[engine] 保存热键失败: {err:#}");

@@ -2,6 +2,23 @@ use super::*;
 
 gpui::actions!(ive, [FocusNext, FocusPrevious]);
 
+/// Deep-sea scene band behind the floating nav; contour rings stand in for the
+/// reference's refraction layer (GPUI has no SVG displacement filter).
+fn scene_band() -> Div {
+    let ring = |size: f32, top: f32, right: f32| {
+        div()
+            .absolute().top(px(top)).right(px(right)).size(px(size))
+            .rounded_full().border_1().border_color(rgba(0xFF_FF_FF_12))
+    };
+    div()
+        .absolute().top_0().left_0().right_0().h(px(120.0))
+        .overflow_hidden()
+        .bg(scene_backdrop())
+        .child(ring(420.0, -190.0, 90.0))
+        .child(ring(300.0, -130.0, 150.0))
+        .child(ring(180.0, -70.0, 210.0))
+}
+
 impl Render for IveApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // 引擎侧热键（部位上/下、偏移左/右、速度、压枪、叠加层）会把结果写回 `Shared`，
@@ -36,33 +53,36 @@ impl Render for IveApp {
         let stacked = width < px(1090.0);
         let body = match self.page {
             Page::Models => self.models_page(stacked, cx),
-            Page::Inference => self.inference_page(stacked, cx),
-            Page::Params => self.params_page(stacked, cx),
-            Page::Others => self.others_page(stacked, cx),
+            Page::Capture => self.capture_page(stacked, cx),
+            Page::Aim => self.aim_page(stacked, cx),
+            Page::Combat => self.combat_page(stacked, cx),
+            Page::Input => self.input_page(stacked, cx),
+            Page::Overlay => self.overlay_page(stacked, cx),
+            Page::Hotkeys => self.params_page(stacked, cx),
             Page::Logs => self.logs_page(cx),
         };
 
         div()
             .relative()
             .flex()
-            .flex_row()
+            .flex_col()
             .size_full()
             .bg(rgb(BG))
             .text_color(rgb(TEXT))
             .on_action(|_: &FocusNext, window, _| window.focus_next())
             .on_action(|_: &FocusPrevious, window, _| window.focus_prev())
-            .child(self.sidebar(compact, cx))
+            .child(scene_band())
+            .child(self.nav_bar(compact, cx))
+            .child(self.page_header(compact, cx))
             .child(
                 div()
-                    .flex()
-                    .flex_col()
                     .flex_1()
+                    .min_h(px(0.0))
                     .min_w(px(0.0))
                     .overflow_hidden()
-                    .child(self.page_header(compact, cx))
-                    .child(div().flex_1().min_h(px(0.0)).child(body))
-                    .child(self.footer(cx)),
+                    .child(body),
             )
+            .child(self.footer(cx))
             .when(self.model_editor.is_some(), |root| {
                 root.child(self.render_model_modal(cx))
             })
@@ -85,6 +105,7 @@ impl Render for IveApp {
             })
     }
 }
+
 /// Boots GPUI. Blocks until the window closes.
 pub fn run(shared: Arc<Shared>) -> anyhow::Result<()> {
     Application::new().run(move |cx: &mut App| {

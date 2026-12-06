@@ -152,7 +152,7 @@ impl IveApp {
             });
 
         div()
-            .flex().flex_col().gap_3().p_4().rounded_lg()
+            .flex().flex_col().gap_3().p_5().rounded_3xl()
             .bg(rgb(PANEL_ELEVATED)).border_1().border_color(rgb(BORDER_STRONG)).shadow_md()
             .child(header).child(body).child(footer_strip)
     }

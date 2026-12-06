@@ -52,8 +52,14 @@ impl IveApp {
                     cfg.image_size = if next < 160 { 0 } else { next.min(1280) };
                 }
                 "thickness" => cfg.overlay_thickness = (cfg.overlay_thickness + delta).clamp(1, 8),
+                "opacity" => {
+                    cfg.overlay_opacity =
+                        (cfg.overlay_opacity + delta as f32 / 100.0).clamp(0.05, 1.0)
+                }
                 "frame" => cfg.frame_interval_ms = (cfg.frame_interval_ms + delta).clamp(0, 100),
+                "loop_delay" => cfg.loop_delay_ms = (cfg.loop_delay_ms + delta).clamp(0, 100),
                 "kmnet_ms" => cfg.kmnet_ms = (cfg.kmnet_ms + delta).clamp(1, 50),
+                "kmnet_port" => cfg.kmnet_port = (cfg.kmnet_port + delta).clamp(1, 65535),
                 "makcu_com" => cfg.makcu_com_port = (cfg.makcu_com_port + delta).clamp(1, 256),
                 "jitter" => cfg.aim_jitter = (cfg.aim_jitter + delta).clamp(0, 8),
                 "deadzone" => cfg.aim_deadzone = (cfg.aim_deadzone + delta).clamp(0, 32),

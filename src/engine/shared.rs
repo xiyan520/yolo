@@ -66,6 +66,8 @@ pub enum CaptureSlot {
     KeyPartDown,
     KeyOffsetLeft,
     KeyOffsetRight,
+    SpeedUp,
+    SpeedDown,
 }
 
 impl CaptureSlot {
@@ -84,6 +86,8 @@ impl CaptureSlot {
             CaptureSlot::KeyPartDown => "部位下切换热键",
             CaptureSlot::KeyOffsetLeft => "偏移左热键",
             CaptureSlot::KeyOffsetRight => "偏移右热键",
+            CaptureSlot::SpeedUp => "速度增加热键",
+            CaptureSlot::SpeedDown => "速度减少热键",
         }
     }
 }

@@ -18,9 +18,9 @@ pub(super) fn step_control(
             .id(SharedString::from(id))
             .tab_stop(true)
             .flex().items_center().justify_center()
-            .w(px(28.0)).h(px(28.0))
-            .text_xs().text_color(rgb(TEXT)).cursor_pointer()
-            .hover(|s| s.bg(rgb(HOVER)))
+            .w(px(32.0)).h(px(32.0)).rounded_full()
+            .text_base().text_color(rgb(TEXT)).cursor_pointer()
+            .hover(|s| s.bg(rgba(0x20_29_29_0D)))
             .active(|s| s.bg(rgb(SELECTED)).text_color(rgb(ACCENT)))
             .focus(|s| s.bg(rgb(SELECTED)))
             .child(text)
@@ -28,20 +28,21 @@ pub(super) fn step_control(
     }
     let readout = div()
         .relative().flex().flex_col().items_center().justify_center()
-        .min_w(px(readout_width)).px_2().h(px(28.0))
-        .border_l_1().border_r_1().border_color(rgb(BORDER))
-        .bg(rgb(BG)).text_xs().text_color(rgb(TEXT))
+        .min_w(px(readout_width)).px_2().h(px(32.0))
+        .border_l_1().border_r_1().border_color(rgba(0x20_29_29_12))
+        .text_sm().font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT))
         .child(value)
         .when_some(fill.map(|r| r.clamp(0.0, 1.0)), |box_, pct| {
             box_.child(
-                div().absolute().left_0().right_0().bottom_0().h(px(2.0)).bg(rgb(PANEL_ALT))
-                    .child(div().h_full().w(gpui::relative(pct)).bg(rgb(ACCENT))),
+                div().absolute().left_0().right_0().bottom(px(3.0)).h(px(2.0)).rounded_full()
+                    .bg(rgba(0x55_7B_79_26))
+                    .child(div().h_full().w(gpui::relative(pct)).rounded_full().bg(rgb(ACCENT))),
             )
         });
 
     div()
-        .flex().flex_row().items_center().overflow_hidden().rounded_md()
-        .border_1().border_color(rgb(BORDER)).bg(rgb(PANEL_ALT))
+        .flex().flex_row().items_center().overflow_hidden().rounded_full()
+        .border_1().border_color(rgba(0x55_7B_79_33)).bg(button_glass())
         .child(seg(format!("step-{field}-minus"), "－", minus))
         .child(readout)
         .child(seg(format!("step-{field}-plus"), "＋", plus))
@@ -61,14 +62,14 @@ impl IveApp {
             .id(id.into())
             .tab_stop(true)
             .flex().items_center().justify_center()
-            .min_h(px(30.0)).px_3().rounded_md()
-            .border_1().border_color(rgb(BORDER))
-            .bg(rgb(PANEL_ALT)).text_color(rgb(TEXT)).text_xs()
+            .min_h(px(34.0)).px_4().rounded_full()
+            .border_1().border_color(rgba(0x55_7B_79_40))
+            .bg(button_glass()).text_color(rgb(TEXT)).text_sm()
             .cursor_pointer()
             .child(label.into())
-            .hover(|style| style.bg(rgb(HOVER)).border_color(rgb(BORDER_STRONG)))
-            .active(|style| style.bg(rgb(SELECTED)).border_color(rgb(ACCENT)))
-            .focus(|style| style.border_color(rgb(ACCENT)))
+            .hover(|style| style.bg(rgba(0xFF_FF_FF_FF)).border_color(rgb(ACCENT)))
+            .active(|style| style.opacity(0.82))
+            .focus(|style| style.border_2().border_color(rgb(FOCUS)))
             .on_click(handler)
     }
 
@@ -85,15 +86,15 @@ impl IveApp {
             .id(id.into())
             .tab_stop(true)
             .flex().items_center().justify_center()
-            .min_h(px(32.0)).px_4().rounded_md()
+            .min_h(px(34.0)).px_4().rounded_full()
             .border_1().border_color(rgb(ACCENT))
             .bg(rgb(ACCENT)).text_color(rgb(ON_ACCENT))
-            .text_xs().font_weight(FontWeight::SEMIBOLD)
+            .text_sm().font_weight(FontWeight::SEMIBOLD)
             .cursor_pointer()
             .child(label.into())
             .hover(|style| style.bg(rgb(ACCENT_HOVER)))
             .active(|style| style.opacity(0.85))
-            .focus(|style| style.border_color(rgb(TEXT)))
+            .focus(|style| style.border_2().border_color(rgb(TEXT)))
             .on_click(handler)
     }
 
@@ -110,25 +111,25 @@ impl IveApp {
             .id(id.into())
             .tab_stop(true)
             .flex().items_center().justify_center().gap_1p5()
-            .min_h(px(32.0)).px_4().rounded_md()
-            .border_1().border_color(rgb(DANGER))
+            .min_h(px(34.0)).px_4().rounded_full()
+            .border_1().border_color(rgba(0xA4_47_3F_66))
             .bg(rgb(DANGER_BG)).text_color(rgb(DANGER))
-            .text_xs().font_weight(FontWeight::SEMIBOLD)
+            .text_sm().font_weight(FontWeight::SEMIBOLD)
             .cursor_pointer()
             .child(div().size_1p5().rounded_full().bg(rgb(DANGER)))
             .child(label.into())
-            .hover(|style| style.bg(rgb(PANEL_ELEVATED)))
+            .hover(|style| style.bg(rgba(0xFF_FF_FF_FF)))
             .active(|style| style.opacity(0.85))
-            .focus(|style| style.border_color(rgb(TEXT)))
+            .focus(|style| style.border_2().border_color(rgb(DANGER)))
             .on_click(handler)
     }
 
     pub(super) fn setting_row(&self, label: &'static str, control: impl IntoElement) -> Div {
         div()
             .flex().flex_row().items_center().justify_between().gap_3()
-            .px_2().py_1p5().rounded_md()
+            .min_h(px(44.0)).px_3().py_1p5().rounded_2xl()
             .hover(|s| s.bg(rgb(PANEL_ALT)))
-            .child(div().text_xs().text_color(rgb(MUTED)).child(label))
+            .child(div().text_sm().text_color(rgb(MUTED)).child(label))
             .child(control)
     }
 
@@ -142,12 +143,18 @@ impl IveApp {
         let capturing = matches!(self.capturing.get(), Some(active) if active == slot);
         let unset = vk <= 0;
         let keycap = div()
-            .min_w(px(96.0)).px_2p5().py_1().rounded_md()
+            .min_w(px(96.0)).px_3().py_1p5().rounded_xl()
             .border_1().when(!capturing && !unset, |cap| cap.border_b_2())
             .when(unset && !capturing, |cap| cap.border_dashed())
-            .border_color(rgb(if capturing { ACCENT } else if unset { BORDER } else { BORDER_STRONG }))
-            .bg(rgb(if capturing { ACCENT_SOFT } else { BG }))
-            .text_center().text_xs()
+            .border_color(rgba(if capturing {
+                0x55_7B_79_FF
+            } else if unset {
+                0xDD_DC_D4_FF
+            } else {
+                0xB9_C8_C4_FF
+            }))
+            .bg(rgba(if capturing { 0xE4_EF_EB_FF } else { 0xF3_F2_ED_FF }))
+            .text_center().text_sm()
             .when(!unset || capturing, |cap| cap.font_weight(FontWeight::SEMIBOLD))
             .text_color(rgb(if capturing { ACCENT } else if unset { DIM } else { TEXT }))
             .child(if capturing { "等待按键…".to_string() } else { crate::input::vk_name(vk) });
@@ -217,10 +224,13 @@ impl IveApp {
                 .id(SharedString::from(format!("toggle-{field}")))
                 .tab_stop(true)
                 .flex().flex_row().items_center().gap_2().cursor_pointer()
-                .hover(|s| s.opacity(0.92))
+                .h(px(34.0))
+                .border_1().border_color(rgba(0x00_00_00_00)).rounded_full()
+                .hover(|s| s.opacity(0.9))
                 .active(|s| s.opacity(0.75))
+                .focus(|s| s.border_2().border_color(rgb(FOCUS)))
                 .child(
-                    div().text_xs().text_color(rgb(if value { OK } else { DIM }))
+                    div().text_sm().text_color(rgb(if value { ACCENT } else { DIM }))
                         .child(if value { "已开启" } else { "已关闭" }),
                 )
                 .child(
@@ -228,10 +238,18 @@ impl IveApp {
                         .flex().flex_row().items_center()
                         .when(value, |track| track.justify_end())
                         .when(!value, |track| track.justify_start())
-                        .w(px(38.0)).h(px(20.0)).px_0p5().rounded_full()
-                        .border_1().border_color(rgb(if value { OK } else { BORDER_STRONG }))
-                        .bg(rgb(if value { OK_BG } else { BG }))
-                        .child(div().size(px(14.0)).rounded_full().bg(rgb(if value { OK } else { MUTED }))),
+                        .w(px(42.0)).h(px(24.0)).px_0p5().rounded_full()
+                        .border_1().border_color(rgba(if value {
+                            0x55_7B_79_FF
+                        } else {
+                            0xD9_D8_D0_FF
+                        }))
+                        .bg(if value { rgb(ACCENT_SOFT) } else { rgb(0xEFEEE8) })
+                        .child(div().size(px(18.0)).rounded_full().bg(rgb(if value {
+                            ACCENT
+                        } else {
+                            0xB9B8B0
+                        }))),
                 )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _w, cx| {
                     this.toggle_bool(field, cx);

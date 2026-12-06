@@ -39,6 +39,8 @@ impl IveApp {
             self.cfg.key_f9,
             self.cfg.key_f10,
             self.cfg.key_f4,
+            self.cfg.key_speed_up,
+            self.cfg.key_speed_down,
         ];
         let bound_count = all_keys.iter().filter(|&&k| k > 0).count();
 
@@ -131,6 +133,8 @@ impl IveApp {
                 self.hotkey_row("部位下 (小键盘/↓)", self.cfg.key_part_down, CaptureSlot::KeyPartDown, cx),
                 self.hotkey_row("偏移左 (小键盘/←)", self.cfg.key_offset_left, CaptureSlot::KeyOffsetLeft, cx),
                 self.hotkey_row("偏移右 (小键盘/→)", self.cfg.key_offset_right, CaptureSlot::KeyOffsetRight, cx),
+                self.hotkey_row("速度增加（+50）", self.cfg.key_speed_up, CaptureSlot::SpeedUp, cx),
+                self.hotkey_row("速度减少（-50）", self.cfg.key_speed_down, CaptureSlot::SpeedDown, cx),
             ],
         );
 
@@ -172,9 +176,8 @@ impl IveApp {
         let right = vec![adjust_card, system_card, diag_card];
         let columns = self.split_columns(left, right, stacked);
 
-        let content = div().flex().flex_col().gap_4().child(hero).child(columns);
-        self.card_page("params-scroll", &self.params_scroll, content)
-            .into_any_element()
+        let content = div().flex().flex_col().gap_6().child(hero).child(columns);
+        self.card_page("params-scroll", content).into_any_element()
     }
 
     fn diag_badge(&self, text: &'static str, fg: u32, bg: u32) -> Div {

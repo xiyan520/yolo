@@ -69,7 +69,7 @@ impl IveApp {
                 .child(div().w(px(if stacked { 160.0 } else { 196.0 })).text_right().flex_shrink_0().child("操作"));
 
             div()
-                .flex().flex_col().rounded_lg().overflow_hidden()
+                .flex().flex_col().rounded_3xl().overflow_hidden()
                 .bg(rgb(PANEL)).border_1().border_color(rgb(BORDER)).shadow_sm()
                 .child(header)
                 .children(entries.iter().enumerate().map(|(idx, entry)| {
@@ -77,9 +77,8 @@ impl IveApp {
                 }))
         };
 
-        let content = div().flex().flex_col().gap_4().child(spotlight).child(toolbar).child(list);
-        self.card_page("models-scroll", &self.models_scroll, content)
-            .into_any_element()
+        let content = div().flex().flex_col().gap_6().child(spotlight).child(toolbar).child(list);
+        self.card_page("models-scroll", content).into_any_element()
     }
 
     fn model_row(
