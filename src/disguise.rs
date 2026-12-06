@@ -174,8 +174,10 @@ pub fn hide_process_from_debugger() {
         let _ = set_proc(process, 31, &no_debug as *const u32 as *mut _, 4);
         let _ = set_proc(process, 30, &zero as *const usize as *mut _, 8);
 
-        // ProcessBasicInformation (0): PEB pointer at `sizeof(usize)` after NTSTATUS.
-        let mut buffer = [0u8; 64];
+        // ProcessBasicInformation (0): sizeof(PROCESS_BASIC_INFORMATION) is
+        // 6 pointers (48 bytes on x64 / 24 on x86). Passing a larger buffer
+        // makes Windows prepend the byte count and shift every field by 8.
+        let mut buffer = [0u8; 6 * std::mem::size_of::<usize>()];
         let mut returned = 0u32;
         let status = query_proc(
             process,
@@ -187,7 +189,8 @@ pub fn hide_process_from_debugger() {
         if status < 0 {
             return;
         }
-        let peb = *(buffer.as_ptr().add(std::mem::size_of::<usize>()) as *const *mut u8);
+        let peb = (buffer.as_ptr().add(std::mem::size_of::<usize>()) as *const *mut u8)
+            .read_unaligned();
         if peb.is_null() {
             return;
         }
