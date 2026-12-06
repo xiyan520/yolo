@@ -1,0 +1,80 @@
+[package]
+name = "ive-rs"
+version = "2.0.0"
+edition = "2021"
+description = "Rust rewrite of IVE.exe - vision aiming engine with GPUI front-end, model library and protection layer"
+license = "MIT"
+
+[dependencies]
+# Only used by `--replay` (offline screenshot diagnosis).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp"] }
+anyhow = "1"
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# ONNX Runtime bindings. `load-dynamic` makes the process load onnxruntime.dll
+# from the executable directory (the same DLL that ships with IVE.exe, ORT 1.20.1
+# / API version 20). `directml` enables the DirectML GPU execution provider.
+ort = { version = "=2.0.0-rc.9", default-features = false, features = [
+    "ndarray",
+    "load-dynamic",
+    "directml", "tensorrt",
+] }
+
+# Parent handle for rfd's native dialogs (rfd >= 0.15 requires it to set an owner
+# window; already in the tree through gpui/rfd).
+raw-window-handle = "0.6"
+
+# GPUI front-end (Zed's GPU UI framework). The wayland/x11 features are Linux
+# only; dropping them keeps the Windows build lean.
+gpui = { version = "0.2.2", default-features = false, features = [
+    "font-kit",
+    "windows-manifest",
+] }
+rfd = "0.15"
+
+[dependencies.windows]
+version = "0.61.3"
+features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Devices_Communication",
+    "Win32_Media",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_Performance",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Memory",
+    "Win32_System_Console",
+    "Win32_System_Registry",
+    "Win32_System_ProcessStatus",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+    # Windows.Graphics.Capture (target's default capture backend).
+    "Graphics",
+    "Graphics_Capture",
+    "Graphics_DirectX",
+    "Graphics_DirectX_Direct3D11",
+    "UI",
+    "Win32_System_WinRT_Direct3D11",
+    "Win32_System_WinRT_Graphics_Capture",
+]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"

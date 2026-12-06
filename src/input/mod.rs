@@ -1,0 +1,45 @@
+//! Mouse / keyboard output backends.
+//!
+//! Two backends mirroring the original `移动方式` switch:
+//!   1. `SendInput` / `mouse_event` (user32)
+//!   2. Logitech driver (`gh.dll`!`Mach_Move`, loaded at runtime)
+
+use std::mem::size_of;
+
+use windows::core::s;
+use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+    MOUSEEVENTF_MOVE, MOUSEINPUT, MOUSE_EVENT_FLAGS,
+};
+
+use crate::config::{Config, MOVE_GHUB, MOVE_SENDINPUT};
+pub use crate::config::move_method_label as method_label;
+
+// ---------------------------------------------------------------------------
+// Facade
+// ---------------------------------------------------------------------------
+
+pub struct Input {
+    pub method: i32,
+    win32: Win32Output,
+    /// Set when a movement produced no cursor delta at all, i.e. something ate it.
+    pub swallowed: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    /// Total movement commands issued, for the periodic ratio log.
+    pub moves: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    ghub: Option<GHub>,
+    left_down: bool,
+    /// Target `BezierEasing` thread state (random profile hold), one worker.
+    bezier: bezier::BezierState,
+}
+
+use ghub::GHub;
+
+mod bezier;
+mod ghub;
+mod input;
+mod keys;
+mod win32;
+
+pub use keys::{key_down, snapshot_keys, vk_name};
+pub use win32::Win32Output;

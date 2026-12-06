@@ -1,0 +1,140 @@
+use super::*;
+
+pub(super) fn default_true() -> bool {
+    true
+}
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            vfov: 70.19,
+            range_hotkey1: 50,
+            range_hotkey2: 50,
+            sniper_range: 50,
+            // 原版 `AppSettings.MoveSpeedH/V`。速度只用来推档位：
+            // 1740 → 5 档 → 收敛比 0.42（与原先默认档位一致）。
+            speed_x: 1740,
+            speed_y: 2013,
+            offset_x: 0,
+
+            aim_part: 0,
+            aim_part2: 0,
+            sniper_part: 4,
+            aim_mode: 0,
+            aim_hotkey_cycle: aim_hotkey_cycle_default(),
+            trigger_part: 0,
+            aim_part2_follow: true,
+            sniper_follow: false,
+            switch_mode: 0,
+            aim_speed_level: aim_speed_level_default(),
+
+            key_aim1: 2, // VK_RBUTTON
+            key_aim2: -1,
+            key_aim3: -1,
+            key_trigger: -1,
+            key_recoil: -1,
+            key_switch_part: 116, // VK_F5
+            dual_aim: false,
+            key_f9: 120,
+            key_f10: 121,
+            key_f4: 115,
+            key_speed_up: -1,
+            key_speed_down: -1,
+            // The original binds the arrow keys by default
+            // (`rlUzrcFjkjWwpBuzcLhibdyAqfTG = 38`, `ImhBiRmfVxjYEvNNPBOjaJAEJClj = 40`,
+            // `hDIqaLwhTtqPQATMAzuHKaTwftCX = 37`, `jRrQFdncLVBlJgRzWtrPYDKjNGAV = 39`).
+            key_part_up: 38,
+            key_part_down: 40,
+            key_offset_left: 37,
+            key_offset_right: 39,
+
+            loop_delay_ms: 0,
+            confidence: 0.45,
+            // DXGI duplicates the desktop and crops on the GPU: measured ~1 ms per
+            // 640x640 frame against 5–6 ms for a GDI BitBlt. Falls back to GDI by
+            // itself when duplication is unavailable.
+            capture_method: 1,
+            capture_scale: 1.0,
+            device: DEVICE_DML,
+            gpu_index: 0,
+            current_model: String::new(),
+            class_filter: BTreeMap::new(),
+
+            move_method: MOVE_SENDINPUT,
+            win32_output: 0,
+
+            recoil_enabled: false,
+            recoil_strength: 30,
+            trigger_mode: 0,
+            sniper_trigger_delay: 60,
+            trigger_range: 50,
+
+            overlay_enabled: false,
+            overlay_target_color: "#FF0000".to_string(),
+            overlay_normal_color: "#00FF00".to_string(),
+            overlay_thickness: 2,
+            overlay_style: 0,
+            overlay_opacity: 1.0,
+            overlay_show_distance: false,
+
+            aim_deadzone: deadzone_default(),
+            aim_adsorb: adsorb_default(),
+            aim_max_step: max_step_default(),
+            formula_version: 3,
+            predict_mode: 0,
+            predict_strength: 50,
+            smooth: 80,
+
+            model_path: "model.onnx".to_string(),
+            model_type: "auto".to_string(),
+            image_size: 0,
+            window_title: String::new(),
+            frame_interval_ms: 0,
+
+            class_filter_on: true,
+            aim_jitter: 0,
+            humanize_sigma: humanize_sigma_default(),
+            humanize_overshoot: humanize_overshoot_default(),
+            humanize_max_step: humanize_max_step_default(),
+        }
+    }
+}
+
+pub(super) fn capture_scale_default() -> f32 {
+    1.0
+}
+
+pub(super) fn deadzone_default() -> i32 {
+    2
+}
+
+pub(super) fn max_step_default() -> i32 {
+    0
+}
+
+/// 锁定吸附强度：100 % = 原版粘性牵绳（96 px / 1.75× 分数容忍）。
+pub(super) fn adsorb_default() -> i32 {
+    100
+}
+
+pub(super) fn aim_speed_level_default() -> i32 {
+    5
+}
+
+pub(super) fn aim_hotkey_cycle_default() -> i32 {
+    3
+}
+
+/// 原版 `HumanizeTimingSigmaPct = 20`。
+pub(super) fn humanize_sigma_default() -> i32 {
+    20
+}
+
+/// 原版 `HumanizeOvershootPct = 3`。
+pub(super) fn humanize_overshoot_default() -> i32 {
+    3
+}
+
+/// 原版 `HumanizeMaxStepPx = 55`，ive-rs 的形状阶段一直用 160，保持行为不变。
+pub(super) fn humanize_max_step_default() -> i32 {
+    160
+}
