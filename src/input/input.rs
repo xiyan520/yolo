@@ -109,8 +109,8 @@ impl Input {
         let mut rest_y = dy;
         for index in 0..steps {
             let left = steps - index;
-            let step_x = rest_x / left as i32;
-            let step_y = rest_y / left as i32;
+            let step_x = rest_x / left;
+            let step_y = rest_y / left;
             rest_x -= step_x;
             rest_y -= step_y;
             if step_x != 0 || step_y != 0 {

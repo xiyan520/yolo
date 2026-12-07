@@ -7,6 +7,7 @@
 use std::collections::VecDeque;
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -42,6 +43,7 @@ const CAPACITY: usize = 800;
 static BUFFER: OnceLock<Mutex<VecDeque<Line>>> = OnceLock::new();
 static PATH: OnceLock<PathBuf> = OnceLock::new();
 static SINK: OnceLock<Mutex<Option<std::fs::File>>> = OnceLock::new();
+static REVISION: AtomicU64 = AtomicU64::new(0);
 
 fn buffer() -> &'static Mutex<VecDeque<Line>> {
     BUFFER.get_or_init(|| Mutex::new(VecDeque::with_capacity(CAPACITY)))
@@ -104,11 +106,13 @@ pub fn write(level: Level, text: &str) {
         text: text.to_string(),
     };
 
+    let mut published = false;
     if let Ok(mut buffer) = buffer().lock() {
         if buffer.len() == CAPACITY {
             buffer.pop_front();
         }
         buffer.push_back(line.clone());
+        published = true;
     }
 
     if let Some(sink) = SINK.get() {
@@ -118,6 +122,12 @@ pub fn write(level: Level, text: &str) {
                 let _ = file.flush();
             }
         }
+    }
+
+    // Bump only after the ring contains the line, so a poll that sees the new
+    // revision can snapshot it immediately.
+    if published {
+        REVISION.fetch_add(1, Ordering::Relaxed);
     }
 
     // Debug builds keep the console output for quick iteration.
@@ -137,7 +147,13 @@ pub fn snapshot(limit: usize) -> Vec<Line> {
 pub fn clear() {
     if let Ok(mut buffer) = buffer().lock() {
         buffer.clear();
+        REVISION.fetch_add(1, Ordering::Relaxed);
     }
+}
+
+/// Monotonic counter for UI polling; changes whenever the ring may have changed.
+pub fn revision() -> u64 {
+    REVISION.load(Ordering::Relaxed)
 }
 
 #[macro_export]
@@ -176,4 +192,18 @@ pub fn export(target: &std::path::Path) -> std::io::Result<usize> {
     }
     std::fs::write(target, text.as_bytes())?;
     Ok(text.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn revision_advances_with_ring_writes() {
+        let before = revision();
+        let marker = format!("log-revision-{}", std::process::id());
+        write(Level::Info, &marker);
+        assert!(revision() > before);
+        assert!(snapshot(usize::MAX).iter().any(|line| line.text == marker));
+    }
 }

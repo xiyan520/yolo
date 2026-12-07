@@ -14,7 +14,7 @@ impl IveApp {
         let left_info = if status.running {
             format!(
                 "{} · 识别 {} 框 · 目标 {} · 类别 {}/{}",
-                if status.infer_on { "推理运行中" } else { "推理已停止" },
+                if self.shared.inferring() { "推理运行中" } else { "推理已停止" },
                 status.boxes,
                 status.target.map(|t| t.to_string()).unwrap_or_else(|| "-".to_string()),
                 status.class_enabled,

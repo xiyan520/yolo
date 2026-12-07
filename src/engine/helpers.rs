@@ -110,7 +110,7 @@ pub(super) fn announce_session(shared: &Shared, session: &Session, cfg: &Config,
         .lock()
         .map(|c| (c.enabled_count(), c.len()))
         .unwrap_or((0, 0));
-    if let Ok(mut status) = shared.status.lock() {
+    shared.update_status(|status| {
         status.running = true;
         status.model_name = session.resolved.entry.name.clone();
         status.model_path = session.resolved.path.to_string_lossy().to_string();
@@ -122,13 +122,11 @@ pub(super) fn announce_session(shared: &Shared, session: &Session, cfg: &Config,
         status.model_format = session.diagnostic.format.clone();
         status.num_classes = session.diagnostic.num_classes;
         status.error = None;
-    }
+    });
 }
 
 pub(super) fn publish_error(shared: &Shared, message: String) {
-    if let Ok(mut status) = shared.status.lock() {
-        status.error = Some(message);
-    }
+    shared.update_status(|status| status.error = Some(message));
 }
 
 /// 压枪开关。把开火键直接绑成「压枪热键」时按**按住**处理：否则每次点射都会

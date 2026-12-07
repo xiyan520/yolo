@@ -84,10 +84,12 @@ impl Overlay {
             let class_wide: Vec<u16> = class.encode_utf16().chain(std::iter::once(0)).collect();
             let class_name = PCWSTR(class_wide.as_ptr());
 
-            let mut wc = WNDCLASSW::default();
-            wc.lpfnWndProc = Some(wndproc);
-            wc.hInstance = HINSTANCE(instance.0);
-            wc.lpszClassName = class_name;
+            let wc = WNDCLASSW {
+                lpfnWndProc: Some(wndproc),
+                hInstance: HINSTANCE(instance.0),
+                lpszClassName: class_name,
+                ..Default::default()
+            };
             // A duplicate registration just means another instance is alive.
             RegisterClassW(&wc);
 

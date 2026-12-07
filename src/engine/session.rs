@@ -24,9 +24,9 @@ pub(crate) fn scaled_capture_size_for(cfg: &Config, img_size: usize, short_edge:
     size.max(img_size).min(short_edge).min(4096)
 }
 
-/// Box-averaging downscale of a BGRA frame. `src` is `n × n`, `dst` becomes
-/// `m × m`; `n` must be a multiple of `m` (it always is here, since the capture
-/// size is the model size times a whole-number factor).
+/// Downscale a BGRA frame from `n × n` to `m × m`. Integer ratios use box
+/// averaging; other ratios (1.5x capture, or a crop clamped to the screen)
+/// fall back to nearest sampling instead of mis-indexing.
 pub(crate) fn downscale_bgra(src: &[u8], src_size: usize, dst_size: usize, dst: &mut Vec<u8>) {
     let need = dst_size * dst_size * 4;
     if dst.len() != need {
@@ -129,7 +129,7 @@ pub(super) fn open_session(shared: &Shared, cfg: &Config) -> Result<Session> {
         ),
     }
     .with_context(|| format!("初始化推理器 ({})", entry.name))?;
-    let capture_size = scaled_capture_size(&cfg, detector.img_size);
+    let capture_size = scaled_capture_size(cfg, detector.img_size);
     let diagnostic = diagnose(
         detector.session(),
         resolved.entry.model_type,
