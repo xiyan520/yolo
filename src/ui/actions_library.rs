@@ -57,6 +57,7 @@ impl IveApp {
                         self.edit_settings(|cfg| entry.apply_to_config(cfg), true, cx);
                     }
                     crate::logln!("[ui] 已保存模型参数 · {name} ({})", entry.id);
+                    self.motion.borrow_mut().success();
                     self.note(format!("已保存「{name}」模型参数"), false, cx);
                 }
                 JobResult::ModelSaveFailed(err) => {
@@ -102,6 +103,7 @@ impl IveApp {
                     self.note(text, !failed.is_empty(), cx);
                 }
                 JobResult::LogExported { bytes, target } => {
+                    self.motion.borrow_mut().success();
                     self.note(
                         format!("已导出 {bytes} 字节 → {}", target.display()),
                         false,

@@ -1,32 +1,21 @@
-use gpui::AnimationExt;
-
 use super::*;
 
 gpui::actions!(ive, [FocusNext, FocusPrevious]);
-
-/// Deep-sea scene band behind the floating nav; contour rings stand in for the
-/// reference's refraction layer (GPUI has no SVG displacement filter).
-fn scene_band() -> Div {
-    let ring = |size: f32, top: f32, right: f32| {
-        div()
-            .absolute().top(px(top)).right(px(right)).size(px(size))
-            .rounded_full().border_1().border_color(rgba(0xFF_FF_FF_12))
-    };
-    div()
-        .absolute().top_0().left_0().right_0().h(px(120.0))
-        .overflow_hidden()
-        .bg(scene_backdrop())
-        .child(ring(420.0, -190.0, 90.0))
-        .child(ring(300.0, -130.0, 150.0))
-        .child(ring(180.0, -70.0, 210.0))
-}
 
 impl Render for IveApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // 引擎侧热键（部位上/下、偏移左/右、速度、压枪、叠加层）会把结果写回 `Shared`，
         // 面板以它为准：每帧同步一次，避免用上一帧的旧值把实机刚调出来的设置盖回去。
         self.cfg = self.shared.config();
+        self.motion.borrow_mut().begin(window);
         self.sync_glass(window, cx);
+        let modal_open = self.model_editor.is_some();
+        let modal_phase = self.motion.borrow_mut().presence("model-dialog".into(), modal_open, &super::motion_spring::SOFT);
+        if !modal_open {
+            if let Some(focus) = self.motion.borrow_mut().modal_return.take() {
+                window.focus(&focus);
+            }
+        }
 
         // Move keyboard focus into the modal once, after it has been opened.
         if self.focus_modal && self.model_editor.is_some() {
@@ -71,51 +60,70 @@ impl Render for IveApp {
             Page::Overlay => self.overlay_page(stacked, cx),
             Page::Logs => self.logs_page(cx),
         };
-        let body = if super::motion::on() {
-            div()
-                .size_full()
-                .child(body)
-                .with_animation(
-                    gpui::ElementId::NamedInteger("page".into(), self.page.index() as u64),
-                    super::motion::enter(super::motion::TRANSITION_MS),
-                    |body, delta| body.opacity(delta),
-                )
-                .into_any_element()
-        } else {
-            body
-        };
-
         div()
             .relative()
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(CANVAS))
+            .bg(rgb(self.canvas_color()))
             .text_color(rgb(TEXT))
             .on_action(|_: &FocusNext, window, _| window.focus_next())
             .on_action(|_: &FocusPrevious, window, _| window.focus_prev())
             .on_key_down(cx.listener(
                 |this, event: &gpui::KeyDownEvent, _window, cx| {
-                    if event.keystroke.key == "escape" {
+                    let key = event.keystroke.key.as_str();
+                    if key == "escape" {
                         this.escape(cx);
+                        return;
+                    }
+                    if this.editing.is_none() && this.model_editor.is_none() && event.keystroke.modifiers.control {
+                        let next_page = match key {
+                            "tab" => {
+                                let step = if event.keystroke.modifiers.shift { -1isize } else { 1isize };
+                                let count = Page::ALL.len() as isize;
+                                let next = (this.page.index() as isize + step).rem_euclid(count) as usize;
+                                Some(Page::ALL[next])
+                            }
+                            "1" => Some(Page::ALL[0]),
+                            "2" => Some(Page::ALL[1]),
+                            "3" => Some(Page::ALL[2]),
+                            "4" => Some(Page::ALL[3]),
+                            "5" => Some(Page::ALL[4]),
+                            "6" => Some(Page::ALL[5]),
+                            "7" => Some(Page::ALL[6]),
+                            "8" => Some(Page::ALL[7]),
+                            _ => None,
+                        };
+                        if let Some(target) = next_page {
+                            this.switch_to_page(target, cx);
+                            cx.stop_propagation();
+                        }
                     }
                 },
             ))
-            .child(scene_band())
+            .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, window, cx| {
+                this.sync_slider_drag(event, cx);
+                if this.motion.borrow_mut().pointer(super::motion::mouse_supports_hover() && event.pressed_button.is_none(), event.position) {
+                    window.on_next_frame(|window, _| window.refresh());
+                }
+            }))
+            .child(self.scene_band())
             .child(self.nav_bar(compact, cx))
             .child(self.page_header(compact, cx))
             .child(
                 div()
+                    .relative()
                     .flex_1()
                     .min_h(px(0.0))
                     .min_w(px(0.0))
                     .overflow_hidden()
-                    .child(body),
+                    .child(self.page_transition(body))
+                    .child(self.page_reveal_veil()),
             )
             .child(self.footer(cx))
-            .when(self.model_editor.is_some(), |root| {
-                root.child(self.render_model_modal(cx))
-            })
+            .when(modal_open, |root| root.child(self.render_model_modal(modal_phase, cx)))
+            .when(!modal_open && modal_phase > 0.001, |root| root.child(self.modal_exit_surface(modal_phase)))
+            .child(self.motion_probe())
             .when(self.open_dropdown.is_some(), |root| {
                 root.child(
                     div()

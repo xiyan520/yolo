@@ -82,7 +82,10 @@ impl Default for Config {
             overlay_show_distance: false,
             disguise: disguise_default(),
             overlay_only_target: false,
+            ui_bg_color: ui_bg_color_default(),
+            ui_scene_color: ui_scene_color_default(),
             glass_mode: GLASS_AUTO,
+            glass_adaptive: glass_adaptive_default(),
             glass_env: GLASS_ENV_DEFAULT,
             glass_contrast: GLASS_CONTRAST_DEFAULT,
             glass_opacity: GLASS_OPACITY_DEFAULT,
@@ -90,6 +93,9 @@ impl Default for Config {
             glass_highlight: GLASS_HIGHLIGHT_DEFAULT,
             glass_shadow: GLASS_SHADOW_DEFAULT,
             glass_transition: GLASS_TRANSITION_DEFAULT,
+            glass_blur: GLASS_BLUR_DEFAULT,
+            glass_refraction: GLASS_REFRACTION_DEFAULT,
+            glass_saturation: GLASS_SATURATION_DEFAULT,
 
             aim_deadzone: deadzone_default(),
             aim_adsorb: adsorb_default(),
@@ -118,6 +124,14 @@ pub(super) fn disguise_default() -> i32 {
     1
 }
 
+pub(super) fn ui_bg_color_default() -> String {
+    "#E4ECEB".to_string()
+}
+
+pub(super) fn ui_scene_color_default() -> String {
+    "#1B353E".to_string()
+}
+
 pub(super) fn kmnet_ms_default() -> i32 {
     10
 }
@@ -132,6 +146,10 @@ pub(super) fn kmnet_port_default() -> i32 {
 
 pub(super) fn kmnet_uuid_default() -> String {
     "529C5C53".to_string()
+}
+
+pub(super) fn glass_adaptive_default() -> bool {
+    true
 }
 
 pub(super) fn glass_env_default() -> i32 {
@@ -154,6 +172,16 @@ pub(super) fn glass_shadow_default() -> i32 {
 }
 pub(super) fn glass_transition_default() -> i32 {
     GLASS_TRANSITION_DEFAULT
+}
+
+pub(super) fn glass_blur_default() -> i32 {
+    GLASS_BLUR_DEFAULT
+}
+pub(super) fn glass_refraction_default() -> i32 {
+    GLASS_REFRACTION_DEFAULT
+}
+pub(super) fn glass_saturation_default() -> i32 {
+    GLASS_SATURATION_DEFAULT
 }
 
 pub(super) fn makcu_com_port_default() -> i32 {

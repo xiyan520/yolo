@@ -3,10 +3,11 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui::{canvas, Bounds, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels};
+use gpui::{canvas, Bounds, MouseButton, MouseDownEvent, MouseUpEvent, Pixels};
 
 use super::*;
-use super::slider_spec::{setting_block, value_at, SliderDrag, SliderSpec};
+use super::slider_spec::{finish_drag, setting_block, SliderDrag, SliderSpec};
+
 impl IveApp {
     pub(super) fn slider_value(&self, field: &'static str, is_modal: bool, fallback: f32) -> f32 {
         match &self.slider_drag {
@@ -27,53 +28,64 @@ impl IveApp {
         let live = spec.clamp_value(self.slider_value(field, is_modal, value));
         let pct = spec.ratio(live);
         let display = spec.format(live);
+        let drag = self.slider_drag.as_ref().filter(|drag| drag.field == field && drag.is_modal == is_modal);
+        let overshoot = self.thumb_offset(format!("thumb-{is_modal}-{field}").into(), drag.map_or(0.0, |drag| drag.overshoot), drag.is_some());
+        let extra_width = overshoot.abs() * 0.27;
         let editing = self.editing == Some(field);
         let error = if editing { self.edit_error.clone() } else { None };
         let edit_text = if editing { self.edit_buffer.clone() } else { String::new() };
-        let mat = self.glass_material(super::glass::GlassScene::Panel);
+        let scene = if is_modal { super::glass::GlassScene::Dialog } else { super::glass::GlassScene::Panel };
+        let id = SharedString::from(format!("num-{is_modal}-{field}"));
+        let mat = self.glass_material(scene, id.clone());
         let focus = self.focus_for(field, cx);
         let click_focus = focus.clone();
+        let seed_raw = spec.raw(live);
+        let blur_raw = seed_raw.clone();
         let bounds = Rc::new(Cell::new(None::<Bounds<Pixels>>));
 
         let input = div()
-            .id(SharedString::from(format!("num-{is_modal}-{field}")))
+            .id(id.clone()).relative()
             .tab_stop(true)
             .focusable()
             .track_focus(&focus)
-            .flex().flex_row().items_center().justify_end().gap_1()
-            .min_w(px(96.0)).h(px(30.0)).px_2p5().rounded_full()
+            .flex().flex_row().items_center().justify_end().gap_0p5()
+            .min_w(px(98.0)).h(px(32.0)).px_3().rounded_full()
             .border_1()
             .border_color(if error.is_some() {
-                rgba(0xA4_47_3F_FF)
+                rgb(DANGER)
             } else if editing {
-                mat.focus
+                rgb(FOCUS)
             } else {
-                mat.edge
+                rgb(BORDER_STRONG)
             })
-            .bg(if editing { rgba(0xFF_FF_FF_FF) } else { mat.fill })
-            .focus(|s| s.border_2().border_color(mat.focus))
-            .hover(|s| s.border_color(rgb(BORDER_STRONG)))
-            .text_sm().text_color(if editing { mat.text } else { mat.icon })
+            .bg(rgb(if editing { GLINT } else { TILE_BG }))
+            .focus(|s| s.border_2().border_color(rgb(FOCUS)))
+            .hover(|s| s.border_color(rgb(ACCENT)).bg(rgb(SOLID)))
+            .text_sm().text_color(mat.text)
             .cursor_pointer()
-            .child(
-                div().flex_1().min_w(px(0.0)).truncate().text_right()
-                    .child(if editing {
-                        format!("{edit_text}{}", spec.unit)
-                    } else {
-                        display.clone()
-                    }),
-            )
+            .child(self.input_focus_feedback(format!("num-focus-{is_modal}-{field}").into(), focus.clone(), rgb(FOCUS)))
+            .when(!editing, |row| {
+                row.child(div().flex_1().min_w(px(0.0)).truncate().text_right().child(display.clone()))
+            })
             .when(editing, |row| {
-                row.child(div().w(px(2.0)).h(px(15.0)).rounded_full().bg(rgb(FOCUS)))
+                row.child(div().min_w(px(0.0)).truncate().text_right().child(edit_text))
+                    .child(div().w(px(2.0)).h(px(15.0)).flex_shrink_0().rounded_full().bg(rgb(FOCUS)))
+                    .when(!spec.unit.is_empty(), |r| {
+                        r.child(div().text_xs().text_color(rgb(DIM)).child(spec.unit))
+                    })
             })
             .on_mouse_down(MouseButton::Left, cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                cx.stop_propagation();
                 if !this.armed() {
+                    return;
+                }
+                window.focus(&click_focus);
+                if this.editing == Some(field) {
                     return;
                 }
                 this.editing = Some(field);
                 this.edit_error = None;
-                this.edit_buffer = spec.raw(live);
-                window.focus(&click_focus);
+                this.edit_buffer = seed_raw.clone();
                 cx.notify();
             }))
             .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, _window, cx| {
@@ -81,64 +93,60 @@ impl IveApp {
             }))
             .on_mouse_down_out(cx.listener(move |this, _: &MouseDownEvent, _window, cx| {
                 if this.editing == Some(field) {
-                    this.commit_numeric_buffer(field, spec, is_modal, true, cx);
+                    if this.edit_buffer == blur_raw {
+                        this.cancel_edit();
+                        cx.notify();
+                    } else {
+                        this.commit_numeric_buffer(field, spec, is_modal, true, cx);
+                    }
                 }
             }));
 
         let canvas_bounds = bounds.clone();
         let down_bounds = bounds.clone();
-        let move_bounds = bounds.clone();
 
+        let dragging = drag.is_some();
         let track = div()
-            .relative().w_full().h(px(44.0))
+            .relative().w_full().h(px(40.0)).cursor_pointer()
             .child(
                 canvas(move |b, _, _| canvas_bounds.set(Some(b)), |_, _, _, _| {})
                     .absolute().inset_0(),
             )
             .child(
-                div().absolute().left_0().right_0().top(px(19.5)).h(px(5.0))
-                    .rounded_full().bg(rgba(0x20_29_29_1F)),
+                div().absolute().left_0().right_0().top(px(17.5)).h(px(5.0))
+                    .rounded_full().bg(rgba(0x16_23_26_1A)),
             )
             .child(
-                div().absolute().left_0().top(px(19.5)).h(px(5.0))
+                div().absolute().left_0().top(px(17.5)).h(px(5.0))
                     .w(gpui::relative(pct))
-                    .rounded_full().bg(rgb(ACCENT)),
+                    .rounded_full().bg(rgb(if dragging { ACCENT_HOVER } else { ACCENT })),
             )
+            .when(dragging, |t| {
+                t.child(
+                    div().absolute().top(px(7.0)).left(gpui::relative(pct)).ml(px(-13.0 + overshoot - extra_width * 0.5))
+                        .w(px(26.0 + extra_width)).h(px(26.0)).rounded_full()
+                        .bg(rgba(0x3C_73_70_28)),
+                )
+            })
             .child(
-                div().absolute().top(px(13.0)).left(gpui::relative(pct)).ml(px(-9.0))
-                    .size(px(18.0)).rounded_full()
-                    .bg(rgb(GLINT)).border_2().border_color(rgb(ACCENT))
+                div().absolute().top(px(11.0)).left(gpui::relative(pct)).ml(px(-9.0 + overshoot - extra_width * 0.5))
+                    .w(px(18.0 + extra_width)).h(px(18.0)).rounded_full()
+                    .bg(rgb(GLINT)).border_2().border_color(rgb(if dragging { ACCENT_HOVER } else { ACCENT }))
                     .shadow_sm()
                     .hover(|s| s.border_color(rgb(ACCENT_HOVER))),
             )
             .on_mouse_down(MouseButton::Left, cx.listener(move |this, event: &MouseDownEvent, _window, cx| {
+                cx.stop_propagation();
                 if !this.armed() {
                     return;
                 }
                 let Some(rect) = down_bounds.get() else {
                     return;
                 };
-                this.slider_drag = Some(SliderDrag {
-                    field,
-                    is_modal,
-                    value: value_at(event.position, rect, spec),
-                });
+                this.slider_drag = Some(SliderDrag::start(field, is_modal, rect, spec, event.position));
                 cx.notify();
             }))
-            .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _window, cx| {
-                if event.pressed_button != Some(MouseButton::Left) {
-                    return;
-                }
-                let Some(rect) = move_bounds.get() else {
-                    return;
-                };
-                if let Some(drag) = this.slider_drag.as_mut() {
-                    if drag.field == field && drag.is_modal == is_modal {
-                        drag.value = value_at(event.position, rect, spec);
-                        cx.notify();
-                    }
-                }
-            }))
+            .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| this.sync_slider_drag(event, cx)))
             .on_mouse_up(MouseButton::Left, cx.listener(move |this, _: &MouseUpEvent, _window, cx| {
                 this.slider_finish(field, is_modal, spec, cx);
             }))
@@ -149,6 +157,14 @@ impl IveApp {
         setting_block(label, div().child(input), div().child(track), spec, live, error)
     }
 
+    pub(super) fn sync_slider_drag(&mut self, event: &gpui::MouseMoveEvent, cx: &mut Context<Self>) {
+        if event.pressed_button == Some(MouseButton::Left) {
+            if let Some(drag) = self.slider_drag.as_mut() {
+                if drag.update(event.position) { cx.notify(); }
+            }
+        }
+    }
+
     fn slider_finish(
         &mut self,
         field: &'static str,
@@ -156,12 +172,10 @@ impl IveApp {
         spec: SliderSpec,
         cx: &mut Context<Self>,
     ) {
-        if let Some(drag) = self.slider_drag.take() {
-            if drag.field == field && drag.is_modal == is_modal {
-                self.set_number(field, drag.value, spec, is_modal, cx);
-            }
+        if let Some(value) = finish_drag(&mut self.slider_drag, field, is_modal) {
+            self.set_number(field, value, spec, is_modal, cx);
+            cx.notify();
         }
-        cx.notify();
     }
 
     fn numeric_key(
@@ -207,21 +221,40 @@ impl IveApp {
                 cx.stop_propagation();
             }
             "backspace" => {
-                self.edit_buffer.pop();
+                if event.keystroke.modifiers.control {
+                    self.edit_buffer.clear();
+                } else {
+                    self.edit_buffer.pop();
+                }
                 self.edit_error = None;
                 cx.notify();
                 cx.stop_propagation();
             }
+            "v" if event.keystroke.modifiers.control => {
+                if let Some(clip) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    let clean: String = clip
+                        .chars()
+                        .filter(|c| c.is_ascii_digit() || *c == '-' || *c == '.')
+                        .take(12usize.saturating_sub(self.edit_buffer.chars().count()))
+                        .collect();
+                    self.edit_buffer.push_str(&clean);
+                    self.edit_error = None;
+                    cx.notify();
+                }
+                cx.stop_propagation();
+            }
             _ => {
-                if let Some(text) = event.keystroke.key_char.as_deref() {
-                    if !text.is_empty()
-                        && text.chars().all(|c| c.is_ascii_digit() || c == '-' || c == '.')
-                        && self.edit_buffer.chars().count() < 12
-                    {
-                        self.edit_buffer.push_str(text);
-                        self.edit_error = None;
-                        cx.notify();
-                        cx.stop_propagation();
+                if !event.keystroke.modifiers.control && !event.keystroke.modifiers.alt {
+                    if let Some(text) = event.keystroke.key_char.as_deref() {
+                        if !text.is_empty()
+                            && text.chars().all(|c| c.is_ascii_digit() || c == '-' || c == '.')
+                            && self.edit_buffer.chars().count() < 12
+                        {
+                            self.edit_buffer.push_str(text);
+                            self.edit_error = None;
+                            cx.notify();
+                            cx.stop_propagation();
+                        }
                     }
                 }
             }

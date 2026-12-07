@@ -39,6 +39,8 @@ impl IveApp {
             } else {
                 (OK_BG, OK, OK)
             };
+            let success = if is_err { 0.0 } else { self.motion.borrow_mut().success_mix() };
+            let dot = px(6.0 + success * 1.5);
             bar = bar.child(
                 div()
                     .flex()
@@ -53,7 +55,9 @@ impl IveApp {
                     .bg(rgb(bg))
                     .child(
                         div().flex().flex_row().items_center().gap_2().flex_1().min_w(px(0.0))
-                            .child(div().size_1p5().rounded_full().flex_shrink_0().bg(rgb(fg)))
+                            .child(div().size_1p5().relative().flex_shrink_0()
+                                .child(div().absolute().left((px(6.0) - dot) / 2.0).top((px(6.0) - dot) / 2.0)
+                                    .size(dot).rounded_full().bg(rgb(fg))))
                             .child(
                                 div()
                                     .flex_1()

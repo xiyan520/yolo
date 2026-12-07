@@ -1,270 +1,300 @@
-//! WCAG color math, known-backdrop samples and token derivation.
-
+//! Calculates material parameters and resolves foregrounds against the rendered surface.
 use gpui::Rgba;
 
+use super::glass::{GlassMaterial, GlassParams, GlassScene, Optics};
+use super::glass_scene::{channels, color, luminance, mix, surface, Backdrop, Color, Stats};
 use super::*;
-use super::glass::{GlassMaterial, GlassParams, GlassScene};
 
-// ----- color math -------------------------------------------------------------
+const TEXT_MIN: f32 = 4.5;
+const CONTROL_MIN: f32 = 3.0;
+const LIGHT_TINT: u32 = 0xF5FAFA;
+const DARK_TINT: u32 = 0x132429;
+const LIQUID_DARK_PILL: u32 = 0x1B3E47;
+const LIQUID_LIGHT_PILL: u32 = 0xE0F0EC;
+const LIQUID_MINT_FOCUS: u32 = 0x8CE3D4;
 
-fn linear(channel: f32) -> f32 {
-    if channel <= 0.04045 {
-        channel / 12.92
-    } else {
-        ((channel + 0.055) / 1.055).powf(2.4)
-    }
+pub(super) fn contrast(a: Color, b: Color) -> f32 {
+    contrast_ratio(luminance(a), luminance(b))
 }
 
-fn luminance(color: u32) -> f32 {
-    let r = linear(((color >> 16) & 0xFF) as f32 / 255.0);
-    let g = linear(((color >> 8) & 0xFF) as f32 / 255.0);
-    let b = linear((color & 0xFF) as f32 / 255.0);
-    0.2126 * r + 0.7152 * g + 0.0722 * b
+fn contrast_ratio(a: f32, b: f32) -> f32 {
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-fn contrast(a: u32, b: u32) -> f32 {
-    let (la, lb) = (luminance(a), luminance(b));
-    let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
-    (hi + 0.05) / (lo + 0.05)
-}
-
-fn mix(a: u32, b: u32, t: f32) -> u32 {
-    let t = t.clamp(0.0, 1.0);
-    let channel = |shift: u32| {
-        let x = ((a >> shift) & 0xFF) as f32;
-        let y = ((b >> shift) & 0xFF) as f32;
-        ((x + (y - x) * t) as u32).min(255) << shift
-    };
-    channel(16) | channel(8) | channel(0)
-}
-
-fn gray(color: u32) -> u32 {
-    let value = (((color >> 16) & 0xFF) + ((color >> 8) & 0xFF) + (color & 0xFF)) / 3;
-    (value << 16) | (value << 8) | value
-}
-
-fn saturation(color: u32) -> f32 {
-    let channels = [
-        ((color >> 16) & 0xFF) as f32,
-        ((color >> 8) & 0xFF) as f32,
-        (color & 0xFF) as f32,
-    ];
-    let max = channels[0].max(channels[1]).max(channels[2]);
-    let min = channels[0].min(channels[1]).min(channels[2]);
-    if max <= 0.0 {
-        0.0
-    } else {
-        (max - min) / max
-    }
-}
-
-fn composite(bg: u32, tint: u32, alpha: f32) -> u32 {
-    mix(bg, tint, alpha)
-}
-
-fn rgba_of(color: u32, alpha: f32) -> Rgba {
+fn rgba(c: Color, a: f32) -> Rgba {
     Rgba {
-        r: ((color >> 16) & 0xFF) as f32 / 255.0,
-        g: ((color >> 8) & 0xFF) as f32 / 255.0,
-        b: (color & 0xFF) as f32 / 255.0,
-        a: alpha.clamp(0.0, 1.0),
+        r: c[0],
+        g: c[1],
+        b: c[2],
+        a,
     }
 }
 
-fn average_rgb(a: u32, b: u32) -> u32 {
-    mix(a, b, 0.5)
+fn gray(c: Color) -> Color {
+    [c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722; 3]
 }
 
-// ----- backdrop descriptors ---------------------------------------------------
-
-/// Four low-resolution samples of the surface the glass actually covers.
-/// Scene: the nav capsule spans y = 12..72 of the 120 px scene gradient.
-fn samples(scene: GlassScene) -> ([u32; 4], f32) {
-    match scene {
-        GlassScene::Scene => {
-            let at = |t: f32| mix(SCENE, CANVAS, t);
-            ([at(0.10), at(0.30), at(0.50), at(0.60)], 0.45)
-        }
-        GlassScene::Paper => ([CANVAS, PAPER, SOLID, HOVER], 0.12),
-        GlassScene::Panel => ([SOLID, PANEL_ALT, HOVER, 0xFFFFFF], 0.05),
-    }
+fn optical_variants(bg: Color) -> [Color; 2] {
+    // Saturation in the lens ranges from the source color to its gray value.
+    [bg, gray(bg)]
 }
 
-/// Text color with the best worst-case WCAG contrast over all samples.
-fn best_text(samples: [u32; 4], tint: u32, alpha: f32) -> (u32, f32) {
-    let mut best = (INK, 0.0);
-    for candidate in [INK, MIST] {
-        let mut worst = f32::MAX;
-        for bg in samples {
-            worst = worst.min(contrast(candidate, composite(bg, tint, alpha)));
-        }
-        if worst > best.1 {
-            best = (candidate, worst);
-        }
-    }
-    best
-}
-
-fn min_contrast(samples: [u32; 4], tint: u32, alpha: f32, color: u32) -> f32 {
-    samples
-        .iter()
-        .map(|bg| contrast(color, composite(*bg, tint, alpha)))
+fn worst(bg: &Backdrop, color: Color, fill: Rgba, hover: Rgba) -> f32 {
+    let foreground = luminance(color);
+    bg.contrast_samples()
+        .flat_map(optical_variants)
+        .flat_map(|bg| {
+            [fill, hover].map(|fill| contrast_ratio(foreground, luminance(surface(bg, fill))))
+        })
         .fold(f32::MAX, f32::min)
 }
 
-pub(super) fn compute(scene: GlassScene, params: &GlassParams) -> GlassMaterial {
-    let (samples, texture) = samples(scene);
-    let lum = samples.iter().map(|c| luminance(*c)).sum::<f32>() / 4.0;
-    let sat = samples.iter().map(|c| saturation(*c)).sum::<f32>() / 4.0;
-    let local = samples
-        .iter()
-        .map(|c| luminance(*c))
-        .fold((0.0f32, 1.0f32), |(hi, lo), l| (hi.max(l), lo.min(l)));
-    let local = local.0 - local.1;
-    let dominant = average_rgb(
-        average_rgb(samples[0], samples[1]),
-        average_rgb(samples[2], samples[3]),
-    );
-
-    // Mixed backgrounds use the darkest/brightest split, not the average alone.
-    let light_text = lum < 0.42;
-    let (mut alpha, concentration) = match params.mode {
-        crate::config::GLASS_CLEAR => (if light_text { 0.08 } else { 0.52 }, 0.12),
-        crate::config::GLASS_TINTED => (if light_text { 0.34 } else { 0.80 }, 0.45),
-        crate::config::GLASS_FROSTED => (if light_text { 0.52 } else { 0.92 }, 0.08),
-        crate::config::GLASS_SOLID => (0.97, 0.04),
-        crate::config::GLASS_CUSTOM => (params.opacity, params.tint),
-        _ => (
-            if light_text {
-                0.16 + local * 0.55 + texture * 0.22 + params.contrast * 0.10
-            } else {
-                0.72 + texture * 0.10 + params.contrast * 0.06
+pub(super) fn compute(scene: GlassScene, bg: &Backdrop, params: GlassParams) -> GlassMaterial {
+    use crate::config::*;
+    let stats = Stats::measure(bg);
+    let backdrop = stats.dominant;
+    let dark_hint = scene == GlassScene::Scene;
+    let (raw_light, raw_dark) = if params.adaptive {
+        let clear = rgba([0.0; 3], 0.0);
+        (
+            worst(bg, color(MIST), clear, clear),
+            worst(bg, color(INK), clear, clear),
+        )
+    } else {
+        let neutral = color(if dark_hint { SCENE } else { CANVAS });
+        (
+            contrast(color(MIST), neutral),
+            contrast(color(INK), neutral),
+        )
+    };
+    let dark_surface =
+        raw_light > raw_dark || ((raw_light - raw_dark).abs() < 0.25 && scene == GlassScene::Scene);
+    let complexity = if params.adaptive {
+        (stats.range * 0.44 + stats.texture * 0.38).min(0.65)
+    } else {
+        0.0
+    };
+    let saturation = if params.adaptive {
+        stats.saturation
+    } else {
+        0.0
+    };
+    let (alpha, tint, optics) = match params.mode {
+        GLASS_CLEAR => (
+            0.16 + complexity * 0.35,
+            0.23,
+            Optics {
+                blur: 0.0,
+                refraction: 5.0,
+                saturation: 100.0,
             },
-            0.10 + params.env * 0.30,
+        ),
+        GLASS_TINTED => (
+            0.48 + complexity * 0.44,
+            0.44,
+            Optics {
+                blur: 1.0,
+                refraction: 3.0,
+                saturation: 90.0,
+            },
+        ),
+        GLASS_FROSTED => (
+            0.56 + complexity * 0.40,
+            0.16,
+            Optics {
+                blur: 3.0 + complexity * 4.0,
+                refraction: 2.0,
+                saturation: 75.0,
+            },
+        ),
+        GLASS_SOLID => (1.0, 0.08, Optics::OFF),
+        GLASS_CUSTOM => (params.opacity, params.tint, params.optics),
+        _ => (
+            0.28 + complexity + params.contrast * 0.12,
+            0.27,
+            Optics {
+                blur: complexity * 5.0,
+                refraction: 4.5 - complexity * 3.0,
+                saturation: 100.0 - (saturation * 10.0 + complexity * 24.0),
+            },
         ),
     };
 
-    let base_tint = if light_text {
-        mix(0x1B_26_28, dominant, params.env * 0.22)
+    let base = color(if dark_surface { DARK_TINT } else { LIGHT_TINT });
+    let environmental = mix(gray(backdrop), backdrop, 0.55);
+    let env = if params.adaptive { params.env } else { 0.0 };
+    let inherited = (env * tint * (1.0 - 0.42 * saturation)).clamp(0.0, 0.52);
+    let tint = mix(base, environmental, inherited);
+    let edge = rgba(
+        color(if dark_surface { GLINT } else { INK }),
+        0.13 + params.highlight * 0.12,
+    );
+    let highlight = rgba(
+        color(GLINT),
+        if dark_surface {
+            params.highlight * 0.53
+        } else {
+            params.highlight * 0.27
+        },
+    );
+    let alpha = alpha.clamp(0.10, 1.0);
+    let text = rgba(color(if dark_surface { MIST } else { INK }), 1.0);
+    let fill = rgba(tint, alpha);
+    let pill_alpha = if params.mode == GLASS_SOLID {
+        0.90
+    } else if dark_surface {
+        0.44
     } else {
-        mix(0xF8_F7_F2, dominant, params.env * 0.18)
+        0.54
     };
-    // Tint concentration is capped: never paint the dominant color at full strength.
-    let mut tint = mix(gray(base_tint), base_tint, concentration.clamp(0.0, 0.5));
-
-    let target = 4.5 + params.contrast * 1.5;
-    let (mut text_rgb, mut text_contrast) = best_text(samples, tint, alpha);
-    let mut guard = 0;
-    while text_contrast < target && alpha < 0.985 && guard < 16 {
-        alpha = (alpha + 0.035).min(0.985);
-        (text_rgb, text_contrast) = best_text(samples, tint, alpha);
-        guard += 1;
-    }
-    // Last-resort solid fallback keeps the component readable.
-    if text_contrast < 4.5 {
-        alpha = 0.985;
-        tint = if luminance(tint) > 0.5 { SOLID } else { 0x1B_26_28 };
-        (text_rgb, text_contrast) = best_text(samples, tint, alpha);
-    }
-
-    let dark_text = luminance(text_rgb) < 0.5;
-    let edge = if dark_text {
-        rgba_of(INK, 0.14 + params.highlight * 0.06)
+    let pill_base = color(if dark_surface {
+        LIQUID_DARK_PILL
     } else {
-        rgba_of(GLINT, 0.22 + params.highlight * 0.22)
-    };
-    let highlight = rgba_of(GLINT, 0.20 + params.highlight * 0.30);
-    let focus_rgb = if min_contrast(samples, tint, alpha, FOCUS) >= 3.0 {
-        FOCUS
-    } else if min_contrast(samples, tint, alpha, 0xA9_C9_C4) >= 3.0 {
-        0xA9_C9_C4
-    } else {
-        text_rgb
-    };
-    let shadow = (0.06 + params.shadow * 0.24 + (1.0 - lum) * 0.10 + local * 0.08)
-        .clamp(0.0, 0.5);
-
-    GlassMaterial {
-        fill: rgba_of(tint, alpha),
-        fill_hover: rgba_of(mix(tint, text_rgb, 0.06), (alpha + 0.05).min(0.985)),
+        LIQUID_LIGHT_PILL
+    });
+    let mut material = GlassMaterial {
+        fill,
+        fill_hover: rgba(mix(tint, base, 0.35), (alpha + 0.07).min(1.0)),
         edge,
+        control_edge: text,
         highlight,
-        hover: rgba_of(text_rgb, if dark_text { 0.06 } else { 0.10 }),
-        text: rgba_of(text_rgb, 1.0),
-        icon: rgba_of(text_rgb, 0.86),
-        focus: rgba_of(focus_rgb, 1.0),
-        pill: rgba_of(mix(SOLID, dominant, 0.08), 0.90),
-        pill_text: INK,
-        luminance: lum,
-        saturation: sat,
-        text_contrast,
-        shadow,
+        hover: rgba(channels(text), 0.0),
+        text,
+        icon: text,
+        focus: text,
+        pill: rgba(mix(pill_base, environmental, inherited * 0.48), pill_alpha),
+        pill_text: rgb(if dark_surface { GLINT } else { INK }),
+        pill_focus: rgb(if dark_surface { LIQUID_MINT_FOCUS } else { FOCUS }),
+        luminance: stats.mean,
+        saturation: stats.saturation,
+        local_contrast: stats.range,
+        texture: stats.texture,
+        text_contrast: 0.0,
+        shadow: (params.shadow * (0.23 + stats.mean * 0.16 + complexity * 0.26)).clamp(0.0, 0.4),
+        optics: if scene == GlassScene::Scene {
+            optics
+        } else {
+            Optics::OFF
+        },
+    };
+    resolve(&mut material, bg, None, TEXT_MIN + 1.1 * params.contrast);
+    material
+}
+
+/// Check the actual colors for this frame, including during an interrupted
+/// transition. Hold the previous polarity while it remains safely readable.
+pub(super) fn resolve(mat: &mut GlassMaterial, bg: &Backdrop, previous: Option<Rgba>, target: f32) {
+    let candidate = if luminance(channels(mat.text)) < 0.5 {
+        INK
+    } else {
+        MIST
+    };
+    let alternative = if candidate == INK { MIST } else { INK };
+    let score = |c| worst(bg, c, mat.fill, mat.fill_hover);
+    let (primary, alternate) = (color(candidate), color(alternative));
+    let mut foreground = if score(alternate) >= target && score(alternate) > score(primary) + 0.65 {
+        alternate
+    } else {
+        primary
+    };
+    if let Some(previous) = previous {
+        let old = channels(previous);
+        if score(old) >= TEXT_MIN + 0.15 {
+            foreground = old;
+        }
     }
+
+    let dark_text = luminance(foreground) < 0.5;
+    let neutral = color(if dark_text { LIGHT_TINT } else { DARK_TINT });
+    // Find the smallest opacity/tint correction on the path to the neutral
+    // fallback. This leaves both normal and hover states legible.
+    if score(foreground) < target {
+        let mut low = 0.0;
+        let mut high = 1.0;
+        let corrected =
+            |fill: Rgba, t| rgba(mix(channels(fill), neutral, t), fill.a + (1.0 - fill.a) * t);
+        for _ in 0..8 {
+            let t = (low + high) * 0.5;
+            let score = worst(
+                bg,
+                foreground,
+                corrected(mat.fill, t),
+                corrected(mat.fill_hover, t),
+            );
+            if score < target {
+                low = t;
+            } else {
+                high = t;
+            }
+        }
+        mat.fill = corrected(mat.fill, high);
+        mat.fill_hover = corrected(mat.fill_hover, high);
+    }
+
+    let lifted = if dark_text {
+        color(LIGHT_TINT)
+    } else {
+        color(DARK_TINT)
+    };
+    let hover = rgba(lifted, 0.12);
+    mat.hover = hover;
+    // Hovering a tab shifts its background away from the text color.
+    mat.text_contrast = worst(bg, foreground, mat.fill, mat.fill_hover);
+    mat.text = rgba(foreground, 1.0);
+    mat.icon = mat.text;
+    mat.focus = [FOCUS, 0xA9C9C4]
+        .into_iter()
+        .map(color)
+        .find(|c| worst(bg, *c, mat.fill, mat.fill_hover) >= CONTROL_MIN)
+        .map_or(mat.text, |c| rgba(c, 1.0));
+    let mut pill_rgb = channels(mat.pill);
+    let ink_c = color(INK);
+    let glint_c = color(GLINT);
+    let use_ink = contrast(ink_c, pill_rgb) >= contrast(glint_c, pill_rgb);
+    let pill_fg = if use_ink { ink_c } else { glint_c };
+    if contrast(pill_fg, pill_rgb) < TEXT_MIN {
+        let anchor = color(if use_ink {
+            LIQUID_LIGHT_PILL
+        } else {
+            LIQUID_DARK_PILL
+        });
+        let (mut low, mut high) = (0.0_f32, 1.0_f32);
+        for _ in 0..8 {
+            let t = (low + high) * 0.5;
+            if contrast(pill_fg, mix(pill_rgb, anchor, t)) < TEXT_MIN {
+                low = t;
+            } else {
+                high = t;
+            }
+        }
+        pill_rgb = mix(pill_rgb, anchor, high);
+        mat.pill = rgba(pill_rgb, mat.pill.a);
+    }
+    mat.pill_text = rgba(pill_fg, 1.0);
+    mat.pill_focus = [
+        if use_ink { FOCUS } else { LIQUID_MINT_FOCUS },
+        MIST,
+        INK,
+    ]
+    .into_iter()
+    .map(color)
+    .find(|c| contrast(*c, pill_rgb) >= CONTROL_MIN)
+    .map_or(mat.pill_text, |c| rgba(c, 1.0));
+    let neighboring = |color| {
+        bg.edge
+            .into_iter()
+            .map(|bg| contrast(color, bg))
+            .fold(f32::MAX, f32::min)
+    };
+    mat.control_edge = [FOCUS, INK, MIST]
+        .into_iter()
+        .map(color)
+        .find(|c| {
+            neighboring(*c) >= CONTROL_MIN && worst(bg, *c, mat.fill, mat.fill_hover) >= CONTROL_MIN
+        })
+        .map_or(mat.text, |c| rgba(c, 1.0));
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn params() -> GlassParams {
-        GlassParams::from_config(&Config::default())
-    }
-
-    #[test]
-    fn contrast_meets_wcag_for_every_scene() {
-        for scene in GlassScene::ALL {
-            let material = compute(scene, &params());
-            assert!(
-                material.text_contrast >= 4.5,
-                "{scene:?} contrast {}",
-                material.text_contrast
-            );
-        }
-    }
-
-    #[test]
-    fn every_mode_keeps_body_contrast() {
-        let mut params = params();
-        for mode in [
-            crate::config::GLASS_AUTO,
-            crate::config::GLASS_CLEAR,
-            crate::config::GLASS_TINTED,
-            crate::config::GLASS_FROSTED,
-            crate::config::GLASS_SOLID,
-            crate::config::GLASS_CUSTOM,
-        ] {
-            params.mode = mode;
-            for scene in GlassScene::ALL {
-                let material = compute(scene, &params);
-                assert!(
-                    material.text_contrast >= 4.5,
-                    "mode {mode} {scene:?} contrast {}",
-                    material.text_contrast
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn custom_low_opacity_still_escalates_for_readability() {
-        let mut params = params();
-        params.mode = crate::config::GLASS_CUSTOM;
-        params.opacity = 0.10;
-        for scene in GlassScene::ALL {
-            let material = compute(scene, &params);
-            assert!(material.text_contrast >= 4.5);
-        }
-    }
-
-    #[test]
-    fn scene_uses_light_text_and_paper_uses_ink() {
-        let scene = compute(GlassScene::Scene, &params());
-        let paper = compute(GlassScene::Paper, &params());
-        assert!(luminance_of(scene.text) > 0.5);
-        assert!(luminance_of(paper.text) < 0.5);
-    }
-
-    fn luminance_of(color: Rgba) -> f32 {
-        0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
-    }
-}
+#[path = "glass_compute_tests.rs"]
+mod tests;

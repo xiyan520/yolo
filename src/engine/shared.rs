@@ -177,6 +177,13 @@ impl Shared {
         self.capture_primed.store(false, Ordering::SeqCst);
     }
 
+    pub fn cancel_capture(&self) {
+        if let Ok(mut guard) = self.capture.lock() {
+            *guard = None;
+        }
+        self.capture_primed.store(false, Ordering::SeqCst);
+    }
+
     pub(super) fn capture_primed(&self) -> bool {
         self.capture_primed.load(Ordering::SeqCst)
     }

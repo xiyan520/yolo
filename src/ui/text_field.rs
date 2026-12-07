@@ -1,8 +1,7 @@
-//! Minimal inline text field: click to edit, type into a buffer, Enter saves,
-//! Esc cancels. GPUI 0.2 has no built-in TextInput and the example's IME
-//! handler is ~400 lines; these settings only need short ASCII values.
+//! Inline text field: click to edit, paste/type into buffer, click-away or
+//! Enter commits, Esc cancels.
 
-use gpui::KeyDownEvent;
+use gpui::{KeyDownEvent, MouseButton, MouseDownEvent};
 
 use super::*;
 
@@ -19,6 +18,7 @@ impl IveApp {
         let error = if editing { self.edit_error.clone() } else { None };
         let seed = value.to_string();
         let key_seed = seed.clone();
+        let blur_seed = seed.clone();
         let focus = self.focus_for(field, cx);
         let click_focus = focus.clone();
         let shown = if editing {
@@ -31,21 +31,23 @@ impl IveApp {
         let empty = value.is_empty();
 
         let input = div()
-            .id(SharedString::from(format!("text-{field}")))
+            .id(SharedString::from(format!("text-{field}"))).relative()
             .tab_stop(true)
+            .focusable()
             .track_focus(&focus)
             .flex().flex_row().items_center().gap_1()
-            .h(px(32.0)).px_3().rounded_full()
+            .min_w(px(150.0)).max_w(px(240.0)).h(px(32.0)).px_3().rounded_full()
             .border_1()
-            .border_color(rgba(if error.is_some() {
-                0xA4_47_3F_FF
+            .border_color(rgb(if error.is_some() {
+                DANGER
             } else if editing {
-                0x55_7B_79_FF
+                FOCUS
             } else {
-                0xDD_DC_D4_FF
+                BORDER_STRONG
             }))
-            .bg(rgba(if editing { 0xFF_FF_FF_FF } else { 0xFF_FF_FF_B0 }))
-            .text_base().text_color(rgb(if editing {
+            .bg(rgb(if editing { GLINT } else { TILE_BG }))
+            .text_sm()
+            .text_color(rgb(if editing {
                 TEXT
             } else if empty {
                 DIM
@@ -54,22 +56,38 @@ impl IveApp {
             }))
             .cursor_pointer()
             .focus(|s| s.border_2().border_color(rgb(FOCUS)))
-            .hover(|s| s.border_color(rgb(BORDER_STRONG)))
-            .child(div().max_w(px(280.0)).truncate().child(shown))
+            .hover(|s| s.border_color(rgb(ACCENT)).bg(rgb(SOLID)))
+            .child(self.input_focus_feedback(format!("text-focus-{field}").into(), focus.clone(), rgb(FOCUS)))
+            .child(div().min_w(px(0.0)).truncate().child(shown))
             .when(editing, |row| {
-                row.child(
-                    div().w(px(2.0)).h(px(16.0)).rounded_full().bg(rgb(FOCUS)),
-                )
+                row.child(div().w(px(2.0)).h(px(15.0)).flex_shrink_0().rounded_full().bg(rgb(FOCUS)))
             })
-            .on_mouse_up(gpui::MouseButton::Left, cx.listener(move |this, _: &gpui::MouseUpEvent, window, cx| {
+            .on_mouse_down(MouseButton::Left, cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                cx.stop_propagation();
                 if !this.armed() {
+                    return;
+                }
+                window.focus(&click_focus);
+                if this.editing == Some(field) {
                     return;
                 }
                 this.editing = Some(field);
                 this.edit_error = None;
                 this.edit_buffer = seed.clone();
-                window.focus(&click_focus);
                 cx.notify();
+            }))
+            .on_mouse_down_out(cx.listener(move |this, _: &MouseDownEvent, _window, cx| {
+                if this.editing == Some(field) {
+                    let value = std::mem::take(&mut this.edit_buffer);
+                    if value == blur_seed || this.set_text(field, &value, cx) {
+                        this.editing = None;
+                        this.edit_error = None;
+                    } else {
+                        this.editing = None;
+                        this.edit_error = None;
+                    }
+                    cx.notify();
+                }
             }))
             .on_key_down(cx.listener(
                 move |this, event: &KeyDownEvent, _window, cx| {
@@ -87,15 +105,18 @@ impl IveApp {
                 },
             ));
 
-        let hint = match &error {
-            Some(err) => div().text_xs().text_color(rgb(DANGER)).child(err.clone()),
-            None if editing => div().text_xs().text_color(rgb(DIM)).child("回车保存 · Esc 取消"),
-            None => div().text_xs().text_color(rgb(DIM)).child("点击编辑"),
+        let right = match &error {
+            Some(err) => div()
+                .flex().flex_col().items_end().gap_0p5()
+                .child(input)
+                .child(div().text_xs().text_color(rgb(DANGER)).child(err.clone())),
+            None if editing => div()
+                .flex().flex_row().items_center().gap_2()
+                .child(input)
+                .child(div().text_xs().text_color(rgb(ACCENT)).child("回车保存")),
+            None => div().flex().flex_row().items_center().child(input),
         };
-        self.setting_row(
-            label,
-            div().flex().flex_row().items_center().gap_2().child(input).child(hint),
-        )
+        self.setting_row(label, right)
     }
 
     fn text_key(&mut self, field: &'static str, event: &KeyDownEvent, cx: &mut Context<Self>) {
@@ -120,20 +141,43 @@ impl IveApp {
                 cx.stop_propagation();
             }
             "backspace" => {
-                self.edit_buffer.pop();
+                if event.keystroke.modifiers.control {
+                    self.edit_buffer.clear();
+                } else {
+                    self.edit_buffer.pop();
+                }
                 self.edit_error = None;
                 cx.notify();
                 cx.stop_propagation();
             }
+            "v" if event.keystroke.modifiers.control => {
+                if let Some(clip) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    let clean: String = clip
+                        .chars()
+                        .filter(|c| !c.is_control())
+                        .take(120usize.saturating_sub(self.edit_buffer.chars().count()))
+                        .collect();
+                    self.edit_buffer.push_str(&clean);
+                    self.edit_error = None;
+                    cx.notify();
+                }
+                cx.stop_propagation();
+            }
             _ => {
-                if let Some(text) = event.keystroke.key_char.as_deref() {
-                    if !text.is_empty() {
-                        if self.edit_buffer.chars().count() < 120 {
-                            self.edit_buffer.push_str(text);
+                if !event.keystroke.modifiers.control && !event.keystroke.modifiers.alt {
+                    if let Some(text) = event.keystroke.key_char.as_deref() {
+                        let clean: String = text.chars().filter(|c| !c.is_control()).collect();
+                        if !clean.is_empty() {
+                            for ch in clean.chars() {
+                                if self.edit_buffer.chars().count() >= 120 {
+                                    break;
+                                }
+                                self.edit_buffer.push(ch);
+                            }
+                            self.edit_error = None;
+                            cx.notify();
+                            cx.stop_propagation();
                         }
-                        self.edit_error = None;
-                        cx.notify();
-                        cx.stop_propagation();
                     }
                 }
             }

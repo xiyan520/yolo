@@ -1,9 +1,5 @@
 use super::*;
 
-use gpui::AnimationExt;
-
-use super::motion;
-
 pub(super) use super::select::*;
 
 impl IveApp {
@@ -33,8 +29,11 @@ impl IveApp {
         cx: &mut Context<Self>,
     ) -> Div {
         let open = self.open_dropdown == Some(field);
-        let mat = self.glass_material(super::glass::GlassScene::Panel);
+        let scene = if is_modal { super::glass::GlassScene::Dialog } else { super::glass::GlassScene::Panel };
         let id_prefix = if is_modal { "modal-select" } else { "select" };
+        let id = SharedString::from(format!("{id_prefix}-{field}"));
+        let reveal = self.menu_motion(format!("menu-motion-{id_prefix}-{field}").into(), open);
+        let mat = self.glass_material(scene, id.clone());
         let key_options = options.clone();
         let click_options = options.clone();
         let focus = {
@@ -46,7 +45,7 @@ impl IveApp {
         let click_focus = focus.clone();
 
         let trigger = div()
-            .id(SharedString::from(format!("{id_prefix}-{field}")))
+            .id(id.clone()).relative()
             .tab_stop(true)
             .track_focus(&focus)
             .flex()
@@ -60,14 +59,12 @@ impl IveApp {
             .px_3()
             .rounded_full()
             .border_1()
-            .border_color(if open { mat.focus } else { mat.edge })
-            .bg(if open { rgba(0xF0_EF_E9_FF) } else { mat.fill })
+            .border_color(if open { mat.focus } else { mat.control_edge })
+            .bg(if open { mat.fill_hover } else { mat.fill })
             .cursor_pointer()
-            .hover(|s| {
-                s.bg(rgba(0xFF_FF_FF_FF))
-                    .border_color(rgb(if open { ACCENT } else { BORDER_STRONG }))
-            })
+            .hover(|s| s.bg(mat.fill_hover).border_color(mat.focus))
             .focus(|s| s.border_2().border_color(mat.focus))
+            .child(self.glass_geometry(scene, id))
             .child(
                 div()
                     .flex_1()
@@ -108,24 +105,15 @@ impl IveApp {
             .flex_col()
             .items_end()
             .child(trigger)
-            .when(open, |wrap| {
-                let mut menu = div()
+            .when(open || reveal > 0.001, |wrap| {
+                let mut list = div()
                     .id(SharedString::from(format!("{id_prefix}-menu-{field}")))
-                    .occlude()
+                    .when(open, |menu| menu.overflow_y_scroll())
+                    .when(!open, |menu| menu.overflow_hidden())
                     .flex()
                     .flex_col()
                     .gap_0p5()
-                    .min_w(px(width.max(188.0)))
-                    .max_w(px(320.0))
-                    .max_h(px(260.0))
-                    .overflow_y_scroll()
-                    .p_1()
-                    .mt_1()
-                    .rounded_3xl()
-                    .bg(rgb(PANEL_ELEVATED))
-                    .border_1()
-                    .border_color(rgba(0x20_29_29_1A))
-                    .shadow_md();
+                    .max_h(px(248.0));
 
                 let cursor = self.dropdown_cursor.get();
                 let mut enabled_ix = 0usize;
@@ -152,8 +140,7 @@ impl IveApp {
                     };
                     let mut item = div()
                         .id(SharedString::from(format!("{id_prefix}-{field}-{idx}")))
-                        .tab_stop(true)
-                        .focusable()
+                        .when(open && !opt.disabled, |item| item.tab_stop(true).focusable())
                         .flex()
                         .flex_row()
                         .items_center()
@@ -200,7 +187,7 @@ impl IveApp {
                                 .child(if selected { "✓" } else { " " }),
                         );
 
-                    if !opt.disabled {
+                    if open && !opt.disabled {
                         item = item
                             .cursor_pointer()
                             .hover(move |s| s.bg(rgb(if selected { SELECTED } else { HOVER })))
@@ -214,27 +201,29 @@ impl IveApp {
                             }));
                     }
 
-                    menu = menu.child(item);
+                    list = list.child(item);
                 }
 
-                let menu = if motion::on() {
-                    menu.with_animation(
-                        gpui::ElementId::Name(
-                            format!("menu-{id_prefix}-{field}").into(),
-                        ),
-                        motion::enter(motion::FAST_MS),
-                        |menu, delta| menu.opacity(delta),
-                    )
-                    .into_any_element()
-                } else {
-                    menu.into_any_element()
-                };
+                let menu = div()
+                    .when(open, |menu| menu.occlude())
+                    .opacity(if open { 0.78 + 0.22 * reveal } else { reveal * 0.68 })
+                    .min_w(px(width.max(188.0)))
+                    .max_w(px(320.0))
+                    .p_1p5()
+                    .mt_1()
+                    .rounded_3xl()
+                    .bg(rgb(PANEL_ELEVATED))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .shadow_md()
+                    .child(list);
 
                 wrap.child(
                     div().relative().w_full().h(px(0.0)).child(
                         gpui::deferred(
                             gpui::anchored()
                                 .anchor(gpui::Corner::TopLeft)
+                                .offset(gpui::point(px(0.0), px(-4.0 * (1.0 - reveal))))
                                 .snap_to_window_with_margin(px(8.0))
                                 .child(menu),
                         )

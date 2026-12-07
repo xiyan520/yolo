@@ -17,20 +17,6 @@ impl SelectOption {
             disabled: false,
         }
     }
-
-    pub(super) fn with_detail(
-        value: i32,
-        label: impl Into<SharedString>,
-        detail: impl Into<SharedString>,
-        disabled: bool,
-    ) -> Self {
-        Self {
-            value,
-            label: label.into(),
-            detail: Some(detail.into()),
-            disabled,
-        }
-    }
 }
 
 /// 部位下拉：5（头顶）到 -5（腿），值与 `crate::aim::part_label` 对齐。

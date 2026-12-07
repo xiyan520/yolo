@@ -93,6 +93,7 @@ impl IveApp {
                     cfg.aim_hotkey_cycle = if cfg.dual_aim { 3 } else { 1 };
                 }
                 "sniper_follow" => cfg.sniper_follow = !cfg.sniper_follow,
+                "glass_adaptive" => cfg.glass_adaptive = !cfg.glass_adaptive,
                 _ => {}
             },
             false,

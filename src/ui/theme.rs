@@ -1,52 +1,77 @@
-//! Liquid-glass design tokens: paper / ink / deep-sea scene / salt mist /
-//! glint / sage focus. The legacy constant names are kept as aliases so every
-//! page picks up the light palette without touching its layout code.
-//!
-//! GPUI is a native renderer with no SVG displacement filter, so surfaces are
-//! built from translucent fills, 1 px glint edges and a gradient scene band —
-//! the documented degradation of the reference's refraction effect.
+//! Liquid-glass design tokens: cool sea-mist canvas / porcelain cards / deep-sea
+//! scene / teal-sage focus. All pages and controls share these palette tokens.
 
-use gpui::{linear_gradient, rgba, Background};
-
-pub const PAPER: u32 = 0xF3F2ED;
-/// Page canvas: slightly deeper than paper so translucent glass keeps an edge.
-pub const CANVAS: u32 = 0xE9E6DE;
-pub const INK: u32 = 0x202929;
-pub const SCENE: u32 = 0x25414A;
-pub const MIST: u32 = 0xE4EFEB;
+/// Page canvas: cool sea-mist backdrop so translucent glass cards & edges pop cleanly.
+pub const CANVAS: u32 = 0xE4ECEB;
+pub const INK: u32 = 0x162326;
+pub const SCENE: u32 = 0x1B353E;
+pub const MIST: u32 = 0xE2F0ED;
 pub const GLINT: u32 = 0xFFFFFF;
-pub const FOCUS: u32 = 0x557B79;
-pub const SOLID: u32 = 0xFCFCFA;
+pub const FOCUS: u32 = 0x3C7370;
+pub const SOLID: u32 = 0xFAFCFC;
+/// Recessed tile / reading slot background inside cards.
+pub const TILE_BG: u32 = 0xF1F6F5;
+pub const TILE_BORDER: u32 = 0xDCE6E4;
 
-// Page-level aliases (previously the dark theme).
-pub const BG: u32 = PAPER;
-pub const SIDEBAR: u32 = MIST;
+// Page-level semantic tokens.
+pub const SIDEBAR: u32 = 0xDCE7E5;
 pub const PANEL: u32 = SOLID;
-pub const PANEL_ALT: u32 = 0xF0EFE9;
+pub const PANEL_ALT: u32 = 0xEAEFED;
 pub const PANEL_ELEVATED: u32 = SOLID;
-pub const BORDER: u32 = 0xDDDCD4;
-pub const BORDER_STRONG: u32 = 0xB9C8C4;
+pub const BORDER: u32 = 0xD3DFDD;
+pub const BORDER_STRONG: u32 = 0x9CB9B4;
 pub const TEXT: u32 = INK;
-pub const MUTED: u32 = 0x5E6B68;
-pub const DIM: u32 = 0x8A9491;
+pub const MUTED: u32 = 0x516463;
+pub const DIM: u32 = 0x7D908E;
 pub const ACCENT: u32 = FOCUS;
-pub const ACCENT_SOFT: u32 = 0xE4EFEB;
-pub const ACCENT_HOVER: u32 = 0x6B918E;
+pub const ACCENT_SOFT: u32 = 0xDFF0EC;
+pub const ACCENT_HOVER: u32 = 0x518A86;
 pub const ON_ACCENT: u32 = GLINT;
-pub const SELECTED: u32 = 0xE4EFEB;
-pub const HOVER: u32 = 0xECEBE5;
-pub const OK: u32 = 0x3F7D62;
-pub const OK_BG: u32 = 0xE6F2EC;
-pub const WARN: u32 = 0x8A611C;
-pub const WARN_BG: u32 = 0xF6EEDA;
-pub const DANGER: u32 = 0xA4473F;
-pub const DANGER_BG: u32 = 0xF7E6E3;
+pub const SELECTED: u32 = 0xE1EFEA;
+pub const HOVER: u32 = 0xE6EEEC;
+pub const OK: u32 = 0x2E7D5B;
+pub const OK_BG: u32 = 0xE3F2EB;
+pub const WARN: u32 = 0x926018;
+pub const WARN_BG: u32 = 0xF7EFDA;
+pub const DANGER: u32 = 0xAE423A;
+pub const DANGER_BG: u32 = 0xF8E5E3;
 
-/// Deep-sea scene fading into the page canvas; sits behind the floating nav.
-pub fn scene_backdrop() -> Background {
-    linear_gradient(
-        180.0,
-        gpui::linear_color_stop(rgba((SCENE << 8) | 0xFF), 0.0),
-        gpui::linear_color_stop(rgba((CANVAS << 8) | 0xFF), 1.0),
-    )
+pub(super) fn parse_hex_color(value: &str, fallback: u32) -> u32 {
+    let body = value.trim().trim_start_matches('#');
+    if body.len() >= 6 && body.chars().take(6).all(|c| c.is_ascii_hexdigit()) {
+        u32::from_str_radix(&body[..6], 16).unwrap_or(fallback) & 0xFFFFFF
+    } else {
+        fallback & 0xFFFFFF
+    }
+}
+
+pub(super) fn header_palette(scene: u32, canvas: u32) -> (u32, gpui::Rgba, gpui::Rgba) {
+    let mid = super::glass_scene::mix(
+        super::glass_scene::color(scene),
+        super::glass_scene::color(canvas),
+        0.82,
+    );
+    if super::glass_scene::luminance(mid) < 0.36 {
+        (GLINT, gpui::rgba(0xE2_F0_ED_B8), gpui::rgba(0xE2_F0_ED_24))
+    } else {
+        (INK, gpui::rgb(MUTED).into(), gpui::rgba(0x20_29_29_10))
+    }
+}
+
+pub(super) fn hero_palette(scene: u32) -> (u32, gpui::Rgba, gpui::Rgba, gpui::Rgba) {
+    if super::glass_scene::luminance(super::glass_scene::color(scene)) < 0.40 {
+        (
+            GLINT,
+            gpui::rgba(0xE2_F0_ED_B8),
+            gpui::rgba(0x0E_1E_23_66),
+            gpui::rgba(0xE2_F0_ED_36),
+        )
+    } else {
+        (
+            INK,
+            gpui::rgba(0x16_23_26_B8),
+            gpui::rgba(0x16_23_26_12),
+            gpui::rgba(0x16_23_26_24),
+        )
+    }
 }

@@ -100,6 +100,62 @@ pub(super) struct SliderDrag {
     pub field: &'static str,
     pub is_modal: bool,
     pub value: f32,
+    pub overshoot: f32,
+    bounds: Bounds<Pixels>,
+    spec: SliderSpec,
+}
+
+impl SliderDrag {
+    pub(super) fn start(field: &'static str, is_modal: bool, bounds: Bounds<Pixels>, spec: SliderSpec, at: gpui::Point<Pixels>) -> Self {
+        let mut drag = Self { field, is_modal, value: spec.min, overshoot: 0.0, bounds, spec };
+        drag.update(at);
+        drag
+    }
+
+    pub(super) fn update(&mut self, at: gpui::Point<Pixels>) -> bool {
+        let value = value_at(at, self.bounds, self.spec);
+        let raw = f32::from(at.x - at.x.clamp(self.bounds.left(), self.bounds.right()));
+        let cap = motion::POINTER_RETURN;
+        let overshoot = raw * cap / (cap + raw.abs());
+        let changed = self.value != value || (self.overshoot - overshoot).abs() > 0.02;
+        self.value = value;
+        self.overshoot = overshoot;
+        changed
+    }
+}
+
+pub(super) fn finish_drag(drag: &mut Option<SliderDrag>, field: &str, is_modal: bool) -> Option<f32> {
+    drag.take_if(|drag| drag.field == field && drag.is_modal == is_modal)
+        .map(|drag| drag.value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resistance_changes_the_visual_thumb_only_and_is_bounded() {
+        let bounds = Bounds::new(gpui::point(px(0.0), px(0.0)), size(px(100.0), px(10.0)));
+        let spec = SliderSpec::integer(0, 6, " px");
+        let mut drag = SliderDrag::start("glass_refraction", false, bounds, spec, gpui::point(px(105.0), px(0.0)));
+        let near = drag.overshoot;
+        assert!(drag.update(gpui::point(px(800.0), px(0.0))));
+        assert!(drag.overshoot > near && drag.overshoot < motion::POINTER_RETURN);
+        assert_eq!(drag.value, 6.0);
+        assert!(drag.update(gpui::point(px(50.0), px(0.0))));
+        assert_eq!(drag.overshoot, 0.0);
+        assert_eq!(drag.value, 3.0);
+    }
+
+    #[test]
+    fn unrelated_mouse_up_cannot_consume_a_slider_drag() {
+        let bounds = Bounds::new(gpui::point(px(0.0), px(0.0)), size(px(100.0), px(10.0)));
+        let mut drag = Some(SliderDrag::start("glass_refraction", false, bounds, SliderSpec::integer(0, 6, " px"), gpui::point(px(100.0), px(0.0))));
+        assert_eq!(finish_drag(&mut drag, "glass_blur", false), None);
+        assert_eq!(finish_drag(&mut drag, "glass_refraction", true), None);
+        assert_eq!(finish_drag(&mut drag, "glass_refraction", false), Some(6.0));
+        assert!(drag.is_none());
+    }
 }
 
 pub(super) fn value_at(position: gpui::Point<Pixels>, bounds: Bounds<Pixels>, spec: SliderSpec) -> f32 {
@@ -123,7 +179,7 @@ pub(super) fn setting_block(
 ) -> Div {
     div()
         .flex().flex_col().gap_1().px_3().py_2().rounded_2xl()
-        .hover(|s| s.bg(rgb(PANEL_ALT)))
+        .hover(|s| s.bg(rgba(0xDF_F0_EC_55)))
         .child(
             div().flex().flex_row().items_center().justify_between().gap_3()
                 .child(div().text_sm().text_color(rgb(MUTED)).child(label))

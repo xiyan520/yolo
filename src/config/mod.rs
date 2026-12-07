@@ -178,11 +178,19 @@ pub struct Config {
     /// 只画锁定目标: original `OverlayOnlyTarget`.
     #[serde(rename = "只画锁定目标", default)]
     pub overlay_only_target: bool,
+    /// 自定义界面主画布背景色（#RRGGBB）。
+    #[serde(rename = "界面背景色", default = "defaults::ui_bg_color_default")]
+    pub ui_bg_color: String,
+    /// 自定义顶部大气渐变颜色（#RRGGBB）。
+    #[serde(rename = "界面顶部颜色", default = "defaults::ui_scene_color_default")]
+    pub ui_scene_color: String,
 
     // ----- adaptive glass -------------------------------------------------------
     /// 0 自动 / 1 清透 / 2 染色 / 3 磨砂 / 4 实心 / 5 自定义。
     #[serde(rename = "玻璃模式", default)]
     pub glass_mode: i32,
+    #[serde(rename = "玻璃背景适配", default = "defaults::glass_adaptive_default")]
+    pub glass_adaptive: bool,
     /// 环境色继承强度（%）。
     #[serde(rename = "玻璃环境继承", default = "defaults::glass_env_default")]
     pub glass_env: i32,
@@ -204,6 +212,12 @@ pub struct Config {
     /// 材质过渡时长（ms）。
     #[serde(rename = "玻璃过渡", default = "defaults::glass_transition_default")]
     pub glass_transition: i32,
+    #[serde(rename = "玻璃模糊半径", default = "defaults::glass_blur_default")]
+    pub glass_blur: i32,
+    #[serde(rename = "玻璃折射强度", default = "defaults::glass_refraction_default")]
+    pub glass_refraction: i32,
+    #[serde(rename = "玻璃背景饱和度", default = "defaults::glass_saturation_default")]
+    pub glass_saturation: i32,
 
     // ----- box prediction (overlay only, does not affect aiming) -----------------
     /// 屏幕像素：误差小于它就不再输出，用来压住「已经贴上去之后」的抖动。
