@@ -33,8 +33,8 @@ impl ModelStore {
             store.last_error = Some(format!("创建模型目录失败: {err}"));
             return store;
         }
-        match fs::read_to_string(&store.index_path) {
-            Ok(text) => match serde_json::from_str::<Vec<ModelEntry>>(&text) {
+        if let Ok(text) = fs::read_to_string(&store.index_path) {
+            match serde_json::from_str::<Vec<ModelEntry>>(&text) {
                 Ok(mut entries) => {
                     entries.retain(|entry| entry.is_builtin || Path::new(&entry.file_path).exists());
                     for entry in &mut entries {
@@ -55,8 +55,7 @@ impl ModelStore {
                 Err(err) => {
                     store.last_error = Some(format!("models.json 解析失败: {err}"));
                 }
-            },
-            Err(_) => {}
+            }
         }
         store
     }

@@ -19,6 +19,15 @@ pub struct IveApp {
     pub(super) job_running: Arc<std::sync::atomic::AtomicBool>,
     pub(super) page: Page,
     pub(super) cfg: Config,
+    pub(super) cfg_gen: u64,
+    pub(super) seen_config_gen: u64,
+    pub(super) seen_status_gen: u64,
+    pub(super) seen_log_gen: u64,
+    pub(super) seen_infer: bool,
+    pub(super) seen_reload: bool,
+    pub(super) ui_trace: bool,
+    pub(super) ui_renders: u64, pub(super) ui_notifies: u64, pub(super) ui_cfg_clones: u64,
+    pub(super) ui_window: Instant,
     pub(super) selected: Option<String>,
     pub(super) model_editor: Option<super::model_modal::ModelEditor>,
     pub(super) message: Option<Message>,
@@ -62,15 +71,20 @@ pub struct IveApp {
 
 impl IveApp {
     pub(super) fn new(shared: Arc<Shared>, cx: &mut Context<Self>) -> Self {
+        // Read the generation before cloning: if the engine updates the config
+        // in between, the next poll sees the newer generation and resyncs.
+        let seen_config_gen = shared.config_gen.load(std::sync::atomic::Ordering::SeqCst);
         let cfg = shared.config();
         let selected = if cfg.current_model.is_empty() {
             None
         } else {
             Some(cfg.current_model.clone())
         };
+        let jobs = Arc::new(std::sync::Mutex::new(Vec::new()));
 
         // 后台补全旧模型库条目的图结构数据（类别数、输出张量），不阻塞 UI 线程。
         let probe_shared = shared.clone();
+        let probe_jobs = jobs.clone();
         std::thread::spawn(move || {
             let missing: Vec<(String, std::path::PathBuf)> = with_store(&probe_shared, |store| {
                 store
@@ -83,7 +97,11 @@ impl IveApp {
             .unwrap_or_default();
             for (id, path) in missing {
                 let probe = crate::models::probe_model(&path);
-                let _ = with_store(&probe_shared, |store| store.update_probe(&id, &probe));
+                if with_store(&probe_shared, |store| store.update_probe(&id, &probe)).is_some() {
+                    if let Ok(mut queue) = probe_jobs.lock() {
+                        queue.push(JobResult::ProbeUpdated);
+                    }
+                }
             }
         });
 
@@ -94,11 +112,16 @@ impl IveApp {
                 cx.background_executor()
                     .timer(Duration::from_millis(200))
                     .await;
-                // 后台的对话框/探测任务在这里收口：一次 update 里取结果并通知重绘。
+                // 后台任务/引擎状态只在变化时唤醒；200 ms 定时器只做兜底。
                 if this
                     .update(cx, |app, cx| {
-                        app.drain_jobs(cx);
-                        cx.notify();
+                        app.trace_ui();
+                        let changed = app.poll_revision_changed();
+                        let jobs = app.drain_jobs(cx);
+                        if changed || jobs || app.shared.has_capture_result() {
+                            app.ui_notifies += 1;
+                            cx.notify();
+                        }
                     })
                     .is_err()
                 {
@@ -108,13 +131,26 @@ impl IveApp {
         })
         .detach();
 
+        let seen_status_gen = shared.status_gen.load(std::sync::atomic::Ordering::SeqCst);
+        let seen_log_gen = crate::log::revision();
+        let seen_infer = shared.inferring();
+        let seen_reload = shared.reloading();
         let scrolls = (0..Page::ALL.len()).map(|_| ScrollHandle::new()).collect();
         Self {
             shared,
-            jobs: Arc::new(std::sync::Mutex::new(Vec::new())),
+            jobs,
             job_running: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             page: Page::Home,
             cfg,
+            cfg_gen: seen_config_gen,
+            seen_config_gen,
+            seen_status_gen,
+            seen_log_gen,
+            seen_infer,
+            seen_reload,
+            ui_trace: std::env::var_os("IVE_UI_IDLE_TRACE").is_some(),
+            ui_renders: 0, ui_notifies: 0, ui_cfg_clones: 0,
+            ui_window: Instant::now(),
             selected,
             model_editor: None,
             message: None,
@@ -240,8 +276,7 @@ impl IveApp {
     pub(super) fn fov_badge(&self) -> String {
         let level = self.cfg.speed_level();
         format!(
-            "{level} 档 · {:.2}× · 1px ≈ {:.2} counts",
-            crate::aim::edge::converge_ratio(level),
+            "{level} 档 · 1 屏幕 px ≈ {:.2} counts",
             crate::aim::edge::converge_ratio(level),
         )
     }

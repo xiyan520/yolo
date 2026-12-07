@@ -32,6 +32,8 @@ mod winutil;
 #[cfg(test)]
 mod test_dir;
 
+use std::time::Instant;
+
 use anyhow::Result;
 use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::UI::HiDpi::{
@@ -111,6 +113,7 @@ fn run() -> Result<()> {
 
     // File + in-memory log lives next to the executable. The file name follows
     // 伪装方式 so a disguised install does not advertise itself in its logs.
+    let startup = Instant::now();
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
@@ -135,12 +138,16 @@ fn run() -> Result<()> {
         crate::logln!("==============================================");
     }
     crate::logln!("[config] {}", cfg_path.display());
+    crate::logln!("[startup] 配置/日志 {:.1} ms", startup.elapsed().as_secs_f64() * 1000.0);
     if cfg.disguise != crate::config::DISGUISE_OFF {
         crate::disguise::hide_process_from_debugger();
         crate::logln!("[disguise] 已隐藏调试线程并清除 PEB / 调试端口状态");
     }
 
+    let mut stage = Instant::now();
     let mut store = ModelStore::load();
+    crate::logln!("[startup] 模型库加载 {:.1} ms", stage.elapsed().as_secs_f64() * 1000.0);
+    stage = Instant::now();
     // Embedded models: 三角洲 (`sjz1`, extracted from IVE.exe) and the YOLO26m
     // `v26m` (end-to-end head, 640).
     match store.install_bundled() {
@@ -150,14 +157,20 @@ fn run() -> Result<()> {
         Ok(_) => {}
         Err(err) => crate::logwarn!("[models] 安装内置模型失败: {err:#}"),
     }
+    crate::logln!("[startup] 内置模型 {:.1} ms", stage.elapsed().as_secs_f64() * 1000.0);
+    stage = Instant::now();
     // The shipped build embeds its preset models; here they are picked up from
     // `Resources\`, the exe directory or `Mods\` (`ExternalModelLoader` order).
     let imported = store.import_presets();
     if !imported.is_empty() {
         crate::logln!("[models] 发现外部预设模型: {}", imported.join(", "));
     }
+    crate::logln!("[startup] 预设导入 {:.1} ms", stage.elapsed().as_secs_f64() * 1000.0);
+    stage = Instant::now();
     // `Mods/` 下的任意模型按文件名注册（文件名即 id），丢进去就能用。
     let mods = store.register_mods();
+    crate::logln!("[startup] Mods 注册 {:.1} ms", stage.elapsed().as_secs_f64() * 1000.0);
+    stage = Instant::now();
     if !mods.is_empty() {
         crate::logln!(
             "[models] Mods 目录注册 {} 个模型：{} · {}",
@@ -199,6 +212,8 @@ fn run() -> Result<()> {
             }
         }
     }
+    crate::logln!("[startup] 后端探测 {:.1} ms", stage.elapsed().as_secs_f64() * 1000.0);
+    stage = Instant::now();
 
     // Our own windows must not appear in the capture: the model would be looking
     // at the control panel. Windows only exists after the UI thread starts, so
@@ -218,6 +233,7 @@ fn run() -> Result<()> {
         crate::logln!("[config] 默认模型: 三角洲（sjz1）");
     }
 
+    crate::logln!("[startup] 引擎线程前准备 {:.1} ms", stage.elapsed().as_secs_f64() * 1000.0);
     let shared = Shared::new(cfg, store, cfg_path);
     let engine_handle = engine::start(shared.clone());
 

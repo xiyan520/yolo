@@ -22,7 +22,7 @@ impl IveApp {
             stacked,
         );
         let capture_card = self.capture_source_card(capture_badge.as_deref(), stacked, cx);
-        let inference_card = self.inference_backend_card(&detection, &backend_label, stacked, cx);
+        let inference_card = self.inference_backend_card(detection, &backend_label, stacked, cx);
         let fov_card = self.capture_fov_card(cx);
         let class_card = self.class_card(&classes, enabled_classes, stacked, cx);
 
@@ -79,7 +79,7 @@ impl IveApp {
                 "01",
                 format!(
                     "{cap_short} · {}",
-                    capture_badge.unwrap_or_else(|| "主屏视野")
+                    capture_badge.unwrap_or("主屏视野")
                 ),
                 true,
             ))

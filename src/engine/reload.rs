@@ -10,6 +10,7 @@ impl Driver {
         let Some((id, cfg)) = self.shared.reload_snapshot() else {
             return true;
         };
+        let started = Instant::now();
         self.mouse.clear();
         crate::logln!("[engine] 重新加载模型/设置");
         let session = match open_session(&self.shared, &cfg) {
@@ -52,6 +53,10 @@ impl Driver {
                 self.mouse = worker;
                 self.capture.commit_reload(capture, session.capture_size);
                 self.install_session(session);
+                crate::logln!(
+                    "[reload] 会话重建 {:.1} ms",
+                    started.elapsed().as_secs_f64() * 1000.0
+                );
             }
             Ok(worker) => {
                 drop(worker);

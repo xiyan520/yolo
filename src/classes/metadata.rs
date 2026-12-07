@@ -78,7 +78,7 @@ pub(super) fn parse_names(text: &str) -> Option<Vec<String>> {
     }
 
     let split: Vec<String> = trimmed
-        .split(|c: char| c == ',' || c == '\n' || c == '\r' || c == ';' || c == '\t')
+        .split([',', '\n', '\r', ';', '\t'])
         .map(|part| part.trim().to_string())
         .filter(|part| !part.is_empty())
         .collect();

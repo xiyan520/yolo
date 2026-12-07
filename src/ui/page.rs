@@ -115,5 +115,7 @@ pub enum JobResult {
     },
     LogExportFailed(String),
     Failed(String),
+    /// A background model probe updated `ModelStore`; no user-visible note.
+    ProbeUpdated,
     Cancelled,
 }

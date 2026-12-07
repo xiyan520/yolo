@@ -54,7 +54,7 @@ pub(super) fn header_palette(scene: u32, canvas: u32) -> (u32, gpui::Rgba, gpui:
     if super::glass_scene::luminance(mid) < 0.36 {
         (GLINT, gpui::rgba(0xE2_F0_ED_B8), gpui::rgba(0xE2_F0_ED_24))
     } else {
-        (INK, gpui::rgb(MUTED).into(), gpui::rgba(0x20_29_29_10))
+        (INK, gpui::rgb(MUTED), gpui::rgba(0x20_29_29_10))
     }
 }
 

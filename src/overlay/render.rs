@@ -93,7 +93,7 @@ impl Overlay {
         let b = rgb & 0xFF;
         // Layered windows with AC_SRC_ALPHA expect premultiplied colours.
         let value =
-            ((a << 24) | ((r * a / 255) << 16) | ((g * a / 255) << 8) | (b * a / 255)) as u32;
+            (a << 24) | ((r * a / 255) << 16) | ((g * a / 255) << 8) | (b * a / 255);
         unsafe {
             let index = (y as usize) * (self.width as usize) + (x as usize);
             *self.pixels.add(index) = value;

@@ -1,12 +1,72 @@
 use super::*;
 
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
 gpui::actions!(ive, [FocusNext, FocusPrevious]);
+
+impl IveApp {
+    /// Clone the config only when the engine or UI actually changed it.
+    pub(super) fn sync_config(&mut self) {
+        let gen = self.shared.config_gen.load(Ordering::SeqCst);
+        if gen != self.cfg_gen {
+            self.cfg = self.shared.config();
+            self.cfg_gen = gen;
+            self.ui_cfg_clones += 1;
+        }
+    }
+
+    /// True when something the UI displays changed since the last poll.
+    pub(super) fn poll_revision_changed(&mut self) -> bool {
+        let config = self.shared.config_gen.load(Ordering::SeqCst);
+        let status = self.shared.status_gen.load(Ordering::SeqCst);
+        let logs = crate::log::revision();
+        let infer = self.shared.inferring();
+        let reload = self.shared.reloading();
+        let changed = config != self.seen_config_gen
+            || status != self.seen_status_gen
+            || logs != self.seen_log_gen
+            || infer != self.seen_infer
+            || reload != self.seen_reload;
+        self.seen_config_gen = config;
+        self.seen_status_gen = status;
+        self.seen_log_gen = logs;
+        self.seen_infer = infer;
+        self.seen_reload = reload;
+        changed
+    }
+
+    /// Opt-in idle measurement: `IVE_UI_IDLE_TRACE=1` logs render/notify/clone counts per 5 s.
+    pub(super) fn trace_ui(&mut self) {
+        if !self.ui_trace {
+            return;
+        }
+        let elapsed = self.ui_window.elapsed();
+        if elapsed < Duration::from_secs(5) {
+            return;
+        }
+        crate::logln!(
+            "[ui] render {} · notify {} · cfg clone {} / {:.1}s",
+            self.ui_renders,
+            self.ui_notifies,
+            self.ui_cfg_clones,
+            elapsed.as_secs_f64()
+        );
+        self.ui_renders = 0;
+        self.ui_notifies = 0;
+        self.ui_cfg_clones = 0;
+        self.ui_window = Instant::now();
+    }
+}
 
 impl Render for IveApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // 引擎侧热键（部位上/下、偏移左/右、速度、压枪、叠加层）会把结果写回 `Shared`，
-        // 面板以它为准：每帧同步一次，避免用上一帧的旧值把实机刚调出来的设置盖回去。
-        self.cfg = self.shared.config();
+        // 面板以它为准：只在 config_gen 变化时同步，避免每帧克隆整份配置。
+        self.sync_config();
+        if self.ui_trace {
+            self.ui_renders += 1;
+        }
         self.motion.borrow_mut().begin(window);
         self.sync_glass(window, cx);
         let modal_open = self.model_editor.is_some();
@@ -30,7 +90,7 @@ impl Render for IveApp {
         if let Some((slot, vk)) = self.shared.take_capture_result() {
             self.capturing.set(None);
             self.watch_frames = 0;
-            self.cfg = self.shared.config();
+            self.sync_config();
             self.note(
                 format!("{} = {}", slot.label(), crate::input::vk_name(vk)),
                 false,
@@ -40,7 +100,7 @@ impl Render for IveApp {
 
         if self.watch_frames > 0 {
             self.watch_frames -= 1;
-            self.cfg = self.shared.config();
+            self.sync_config();
             if self.watch_frames == 0 {
                 self.capturing.set(None);
             }

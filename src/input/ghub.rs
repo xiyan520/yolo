@@ -66,11 +66,12 @@ impl GHub {
             }
         };
         unsafe {
-            let module = module;
             // 原程序也是这么做的：调一次 `Agulll()` 打日志，成功失败都继续。
             // 我们之前在这里 `return None`，于是 G HUB 没启动就整个回退 SendInput，
             // 之后即使把 G HUB 打开也不会生效——这就是「G HUB 无法移动」。
             let init: unsafe extern "system" fn() -> windows::core::BOOL =
+                std::mem::transmute(GetProcAddress(module, s!("Agulll"))?);
+            let open: unsafe extern "system" fn() -> windows::core::BOOL =
                 std::mem::transmute(GetProcAddress(module, s!("Agulll"))?);
             let proc = GetProcAddress(module, s!("Mach_Move"))?;
             let mach_move: unsafe extern "system" fn(i32, i32) = std::mem::transmute(proc);
@@ -84,7 +85,7 @@ impl GHub {
             }
             Some(Self {
                 mach_move,
-                open: std::mem::transmute(GetProcAddress(module, s!("Agulll"))?),
+                open,
                 ready: std::cell::Cell::new(ready),
                 last_check: std::cell::Cell::new(Some(std::time::Instant::now())),
             })

@@ -69,7 +69,7 @@ impl Driver {
             self.perf_run = 0.0;
             self.perf_post = 0.0;
         }
-        if let Ok(mut status) = self.shared.status.lock() {
+        self.shared.update_status(|status| {
             status.running = true;
             status.fps = fps;
             status.boxes = frame.predictions.len();
@@ -87,6 +87,6 @@ impl Driver {
                 .swallowed
                 .load(std::sync::atomic::Ordering::Relaxed);
             status.error = None;
-        }
+        });
     }
 }

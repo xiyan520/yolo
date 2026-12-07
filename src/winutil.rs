@@ -87,10 +87,10 @@ pub fn hide_from_capture_all() -> usize {
     unsafe extern "system" fn proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        if pid == std::process::id() {
-            if SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE).is_ok() {
-                COUNT += 1;
-            }
+        if pid == std::process::id()
+            && SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE).is_ok()
+        {
+            COUNT += 1;
         }
         let _ = lparam;
         BOOL(1)

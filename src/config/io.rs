@@ -256,33 +256,4 @@ impl Config {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_stale_level_is_replaced_by_the_speed_derived_one() {
-        let mut cfg = Config {
-            speed_x: 1290,
-            aim_speed_level: 20,
-            formula_version: 4,
-            ..Config::default()
-        };
-        assert!(cfg.normalize());
-        assert_eq!(cfg.speed_level(), 3);
-        assert_eq!(cfg.aim_speed_level, 3);
-    }
-
-    #[test]
-    fn an_old_config_migrates_its_level_into_the_speed_first() {
-        let mut cfg = Config {
-            speed_x: 1300,
-            aim_speed_level: 15,
-            formula_version: 3,
-            ..Config::default()
-        };
-        assert!(cfg.normalize());
-        assert_eq!(cfg.speed_x, Config::speed_for_level(15));
-        assert_eq!(cfg.speed_level(), 15);
-        assert_eq!(cfg.aim_speed_level, 15);
-    }
-}
+mod tests;

@@ -104,6 +104,8 @@ pub struct Shared {
     /// Bumped on every `update_config`; the engine re-reads the live settings
     /// when it changes, without rebuilding the session.
     pub config_gen: AtomicU64,
+    /// Bumped on every status write so the UI can skip idle repaints.
+    pub status_gen: AtomicU64,
     /// Set by the UI; the engine consumes it on the next key press.
     pub(super) capture: Mutex<Option<CaptureSlot>>,
     /// First capture frame only records the key state as a baseline, so the
@@ -128,6 +130,7 @@ impl Shared {
             classes: Mutex::new(ClassFilter::default()),
             infer_on: AtomicBool::new(true),
             config_gen: AtomicU64::new(1),
+            status_gen: AtomicU64::new(1),
             capture: Mutex::new(None),
             capture_primed: AtomicBool::new(false),
             capture_prev: Mutex::new([false; 256]),
@@ -160,6 +163,23 @@ impl Shared {
             status.error = session_error;
         }
         status
+    }
+
+    /// Applies a status update and publishes it to the UI poll.
+    pub fn update_status<R>(&self, edit: impl FnOnce(&mut Status) -> R) -> Option<R> {
+        let result = self.status.lock().ok().map(|mut status| edit(&mut status));
+        if result.is_some() {
+            self.status_gen.fetch_add(1, Ordering::SeqCst);
+        }
+        result
+    }
+
+    /// Read-only check used by the UI poll; render consumes the value.
+    pub fn has_capture_result(&self) -> bool {
+        self.capture_result
+            .lock()
+            .ok()
+            .is_some_and(|slot| slot.is_some())
     }
 
     pub fn inferring(&self) -> bool {

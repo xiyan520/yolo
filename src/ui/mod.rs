@@ -57,7 +57,7 @@ mod pages_models;
 mod pages_models_card;
 mod pages_models_hero;
 mod pages_overlay;
-mod pages_params;
+mod pages_hotkeys;
 mod select;
 mod slider;
 mod slider_actions;

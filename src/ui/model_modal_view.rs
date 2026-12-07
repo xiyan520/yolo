@@ -272,7 +272,7 @@ impl IveApp {
             .occlude()
             .absolute().top_0().left_0().right_0().bottom_0()
             .flex().items_center().justify_center().p_6()
-            .bg(gpui::Rgba { a: phase * 0.72, ..rgb(0x09_13_16) })
+            .bg(gpui::Rgba { a: phase * 0.72, ..rgb(0x091316) })
             .on_click(cx.listener(|this, _: &ClickEvent, _w, cx| this.close_model_editor(cx)))
             .child(self.modal_offset(dialog, phase))
             .into_any_element()

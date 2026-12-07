@@ -38,13 +38,13 @@ impl IveApp {
     }
 
     /// 把后台任务的结果取回 UI 线程。由 200 ms 轮询调用。
-    pub(super) fn drain_jobs(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn drain_jobs(&mut self, cx: &mut Context<Self>) -> bool {
         let results: Vec<JobResult> = match self.jobs.lock() {
             Ok(mut queue) => queue.drain(..).collect(),
-            Err(_) => return,
+            Err(_) => return false,
         };
         if results.is_empty() {
-            return;
+            return false;
         }
         for result in results {
             match result {
@@ -112,9 +112,11 @@ impl IveApp {
                 }
                 JobResult::LogExportFailed(err) => self.note(err, true, cx),
                 JobResult::Failed(err) => self.note(err, true, cx),
+                JobResult::ProbeUpdated => {}
                 JobResult::Cancelled => {}
             }
         }
+        true
     }
 
     /// Log export uses a native save dialog, so it runs off the UI thread like

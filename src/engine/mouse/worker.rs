@@ -84,10 +84,8 @@ pub(super) fn run(
                         send_edge(&mut input, aim, duration_ms);
                     }
                 }
-                Action::Recoil(dx, dy) if key_down(1) => {
-                    if fresh {
-                        send(&mut input, (dx, dy));
-                    }
+                Action::Recoil(dx, dy) if key_down(1) && fresh => {
+                    send(&mut input, (dx, dy));
                 }
                 _ => {}
             }

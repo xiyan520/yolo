@@ -79,13 +79,13 @@ impl IveApp {
             .on_mouse_down_out(cx.listener(move |this, _: &MouseDownEvent, _window, cx| {
                 if this.editing == Some(field) {
                     let value = std::mem::take(&mut this.edit_buffer);
-                    if value == blur_seed || this.set_text(field, &value, cx) {
-                        this.editing = None;
-                        this.edit_error = None;
-                    } else {
-                        this.editing = None;
-                        this.edit_error = None;
+                    // Blur always closes the editor; validation feedback is
+                    // surfaced by set_text's footer note, not by keeping focus.
+                    if value != blur_seed {
+                        this.set_text(field, &value, cx);
                     }
+                    this.editing = None;
+                    this.edit_error = None;
                     cx.notify();
                 }
             }))

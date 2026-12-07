@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use super::driver::Driver;
 use super::mouse::MouseOutput;
 use super::*;
@@ -23,10 +25,10 @@ pub fn start(shared: Arc<Shared>) -> JoinHandle<()> {
                     Driver::new(shared.clone(), shared.config(), session, capture, mouse).run();
                 if let Err(err) = outcome {
                     crate::logwarn!("[engine] 停止: {err:#}");
-                    if let Ok(mut status) = shared.status.lock() {
+                    shared.update_status(|status| {
                         status.running = false;
                         status.error = Some(format!("{err:#}"));
-                    }
+                    });
                     break;
                 }
             }
@@ -43,14 +45,22 @@ fn wait_for_session<T>(
             std::thread::sleep(Duration::from_millis(20));
             continue;
         };
+        let started = Instant::now();
         match prepare(&cfg) {
             Ok((prepared, model_id)) => {
+                crate::logln!(
+                    "[engine] 会话初始化 {:.1} ms",
+                    started.elapsed().as_secs_f64() * 1000.0
+                );
                 if !shared.stopping() && shared.finish_reload(id, Ok(&model_id)) {
                     return Some(prepared);
                 }
             }
             Err(err) => {
-                crate::logwarn!("[engine] 初始化会话失败: {err:#}");
+                crate::logwarn!(
+                    "[engine] 初始化会话失败 ({:.1} ms): {err:#}",
+                    started.elapsed().as_secs_f64() * 1000.0
+                );
                 shared.finish_reload(id, Err(format!("初始化会话失败：{err:#}")));
             }
         }

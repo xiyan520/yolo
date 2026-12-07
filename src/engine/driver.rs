@@ -108,9 +108,7 @@ impl Driver {
         self.running.store(false, Ordering::Relaxed);
         self.mouse.stop();
         self.overlay = None;
-        if let Ok(mut status) = self.shared.status.lock() {
-            *status = Status::default();
-        }
+        self.shared.update_status(|status| *status = Status::default());
         crate::logln!("[engine] 已停止");
         result
     }

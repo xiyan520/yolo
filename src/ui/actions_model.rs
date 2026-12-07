@@ -119,10 +119,10 @@ impl IveApp {
             summary = Some((classes.enabled_count(), classes.len()));
         }
         if let Some((enabled, total)) = summary {
-            if let Ok(mut status) = self.shared.status.lock() {
+            self.shared.update_status(|status| {
                 status.class_enabled = enabled;
                 status.class_total = total;
-            }
+            });
             self.note(format!("已重新应用类别开关：启用 {enabled}/{total}"), false, cx);
         } else {
             self.note("类别状态异常", true, cx);

@@ -104,7 +104,7 @@ impl IveApp {
 
                     // Translucent Liquid Glass body + Fresnel rim.
                     let fresnel = if dark_pill {
-                        rgba(0xDF_F4_EF_64)
+                        rgba(0xDFF4EF64)
                     } else {
                         rgba(0xFF_FF_FF_99)
                     };
