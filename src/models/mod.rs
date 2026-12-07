@@ -266,7 +266,8 @@ pub fn format_bytes(bytes: u64) -> String {
 }
 
 pub(crate) mod encrypted;
-/// Plain `.onnx` or the machine-bound `.mbonx` container.
+mod keyring;
+/// Plain `.onnx` or this install's sealed container.
 pub(crate) fn is_model_file(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())

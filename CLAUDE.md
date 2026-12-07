@@ -37,8 +37,10 @@ target/release/ive-rs.exe
 
 ```
 src/
-  main.rs          启动、CLI、日志初始化
-  config/          Config 类型 / 默认值 / JSON 读写与迁移
+  main.rs          启动、CLI、日志初始化、自我安装与旧目录迁移
+  paths.rs         落盘根目录 %LOCALAPPDATA%\<8hex>\、自我安装、legacy 迁移
+  text.rs          敏感字面量的编译期异或密封 / 运行时解码
+  config/          Config 类型 / 默认值 / 读写与迁移（路径由 paths.rs 决定）
   capture/         Capture（WGC / DXGI / GDI）、裁剪与窗口几何
   detector/        Detector 构建、infer、decode、postprocess、inspect
   predict/         跟踪、速度回归、平滑、SceneMotion、BoxPredictor
@@ -64,9 +66,11 @@ src/
     shared.rs      Shared / Status / CaptureSlot
   input/           Win32 / GHub / KMBox / MAKCU / GVInput / 外部 HID / 键盘
   overlay/         分层窗口与光栅化
-  models/          模型库、内置模型、`.mbonx`、`Mods` 注册
+  models/          模型库、内置模型、本机容器（keyring / encrypted）、`Mods` 注册
   classes/         类别表与 ONNX 元数据
   ui/              GPUI 页面、控件、动作、对话框、玻璃/动效
+  hide/            进程隐藏：PEB 路径/命令行、ETW 静默、加载器链表摘除、附着监视；
+                   map/ 手动映射（依赖递归映射、SEH/TLS），plugins 插件槽
   backend.rs / diagnose.rs / disguise.rs / log.rs / recoil.rs / replay.rs / winutil.rs
 ```
 
@@ -98,11 +102,18 @@ src/
 
 ## 配置与模型
 
-- 配置文件：exe 同目录 `config.json`（中文键，兼容原版）。
-- 模型库：`%APPDATA%\DesktopHelper\Models` + `models.json`；`Mods/` 下按文件名
-  自动注册。
+- 落盘位置：`%LOCALAPPDATA%\<8hex>\`（`paths.rs` 派生），配置 `<8hex>.cfg`、索引
+  `<8hex>.idx`、密钥 `<8hex>.k`、模型 `m\`、插件与 `Mods` 同目录 `p\`、日志 `c\`。
+  旧位置（exe 旁 `config.json`、`%APPDATA%\DesktopHelper\Models`）启动时改名迁入；
+  `IVE_PORTABLE=1` 不安装也不迁移。
+- 日志默认只进内存环形缓冲，`IVE_LOG_FILE=1` 才落盘。
+- 线程描述一律用 `hide::thread_name()`（随机十六进制），不要写固定线程名。
+- 手动映射不给 RWX：需要可写可执行节的载荷会被拒绝；`IVE_ERASE_HEADERS=1` 才会
+  抹除映射区 PE 头（之后该模块不再支持 `proc_address`）。
+- `build.rs` 在构建期把 `assets/*.onnx` 密封成 `$OUT_DIR/*.bin`，
+  `models/presets.rs` 的 `bytes` 是密封字节，安装时先 `unseal` 再封装。
 - 内置模型：`assets/sjz1.onnx`（YOLO11n 320）、`assets/v26m.onnx`（YOLO26m
   640 端到端）。新增 `include_bytes!` 时注意文件相对路径。
-- `.mbonx` 是兼容原版的固定机器码容器，不具备硬件绑定或保密强度；密钥逻辑见
-  `src/models/encrypted.rs`。
-- 日志：exe 同目录 `ive-rs.log`；UI 日志页读内存环形缓冲。
+- 模型容器用本机随机密钥（`<8hex>.k`）加每次启动新 salt/IV 重新封装，磁盘
+  字节每启动一次都变；已移除原版内置机器码。密钥逻辑见 `src/models/encrypted.rs`，
+  密钥环见 `src/models/keyring.rs`。

@@ -6,7 +6,7 @@ use super::*;
 
 pub fn start(shared: Arc<Shared>) -> JoinHandle<()> {
     std::thread::Builder::new()
-        .name("engine".to_string())
+        .name(crate::hide::thread_name())
         .spawn(move || {
             shared.request_startup();
             while let Some((session, capture, mouse)) = wait_for_session(&shared, |cfg| {

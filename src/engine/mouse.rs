@@ -99,7 +99,7 @@ impl MouseOutput {
         let worker_left = left_down.clone();
         let worker_cancel = curve_cancel.clone();
         let worker = std::thread::Builder::new()
-            .name("mouse-output".into())
+            .name(crate::hide::thread_name())
             .spawn(move || {
                 let input = Input::new(&cfg, worker_cancel);
                 if ready

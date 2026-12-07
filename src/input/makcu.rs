@@ -42,14 +42,13 @@ pub(super) struct Makcu {
 
 impl Makcu {
     pub(super) fn new(com: i32) -> Self {
-        let mut backend = Self {
+        // 不在这里开串口：句柄常驻是可枚举特征，首个移动时再 `ensure_ready`。
+        Self {
             com: com.max(1),
             handle: None,
             last_try: None,
             reported: false,
-        };
-        backend.recover();
-        backend
+        }
     }
 
     fn recover(&mut self) {

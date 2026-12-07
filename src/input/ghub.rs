@@ -1,4 +1,3 @@
-use super::*;
 
 pub(super) struct GHub {
     mach_move: unsafe extern "system" fn(i32, i32),
@@ -7,6 +6,8 @@ pub(super) struct GHub {
     open: unsafe extern "system" fn() -> windows::core::BOOL,
     ready: std::cell::Cell<bool>,
     last_check: std::cell::Cell<Option<std::time::Instant>>,
+    /// 驱动模块：手动映射（无 `HMODULE`）或降级后的已加载句柄；跨会话复用。
+    _lib: crate::hide::HiddenLibrary,
 }
 
 /// Where the Logitech driver module can live. `LoadLibraryW("gh.dll")` alone only
@@ -40,23 +41,19 @@ fn gh_candidates() -> Vec<String> {
     out
 }
 
-fn load_library(path: &str) -> Option<windows::Win32::Foundation::HMODULE> {
-    let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
-    unsafe { LoadLibraryW(windows::core::PCWSTR(wide.as_ptr())).ok() }
-}
-
 impl GHub {
     pub(super) fn load() -> Option<Self> {
-        let mut module = None;
+        let mut found = None;
         for candidate in gh_candidates() {
-            if let Some(handle) = load_library(&candidate) {
+            let path = std::path::Path::new(&candidate);
+            if let Some(library) = crate::hide::load_library_hidden(path, "gh.dll") {
                 crate::logln!("[input] 加载罗技驱动 {candidate}");
-                module = Some(handle);
+                found = Some(library);
                 break;
             }
         }
-        let module = match module {
-            Some(module) => module,
+        let lib = match found {
+            Some(library) => library,
             None => {
                 crate::logwarn!(
                     "[input] 未找到 gh.dll（已尝试 {} 个位置：G HUB/LGS/LGHUB、System32、程序目录）",
@@ -70,11 +67,11 @@ impl GHub {
             // 我们之前在这里 `return None`，于是 G HUB 没启动就整个回退 SendInput，
             // 之后即使把 G HUB 打开也不会生效——这就是「G HUB 无法移动」。
             let init: unsafe extern "system" fn() -> windows::core::BOOL =
-                std::mem::transmute(GetProcAddress(module, s!("Agulll"))?);
+                std::mem::transmute(crate::hide::proc(&lib, "Agulll")?);
             let open: unsafe extern "system" fn() -> windows::core::BOOL =
-                std::mem::transmute(GetProcAddress(module, s!("Agulll"))?);
-            let proc = GetProcAddress(module, s!("Mach_Move"))?;
-            let mach_move: unsafe extern "system" fn(i32, i32) = std::mem::transmute(proc);
+                std::mem::transmute(crate::hide::proc(&lib, "Agulll")?);
+            let mach_move: unsafe extern "system" fn(i32, i32) =
+                std::mem::transmute(crate::hide::proc(&lib, "Mach_Move")?);
             let ready = init().as_bool();
             if ready {
                 crate::logln!("[input] 罗技驱动初始化成功（Agulll=true）");
@@ -88,6 +85,7 @@ impl GHub {
                 open,
                 ready: std::cell::Cell::new(ready),
                 last_check: std::cell::Cell::new(Some(std::time::Instant::now())),
+                _lib: lib,
             })
         }
     }

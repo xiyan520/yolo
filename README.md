@@ -16,7 +16,7 @@ Windows 上的实时视觉目标检测与瞄准辅助引擎。Rust 编写，ONNX
 - **输出**：Win32、G HUB、KMBox、MAKCU、GVInput、HIDMaestro、外部 HID 七种鼠标后端；压枪、自动扳机。
 - **界面**：GPUI 控制台，纸白 + 深海玻璃主题；首页、模型库、采集推理、瞄准、战斗、输入与热键、叠加伪装、运行日志八个页面；无系统标题栏，顶部胶囊自带拖动区与最小化/最大化/关闭。
 - **伪装**：`System Monitor` / 随机辅助工具窗口标题与窗口类、`ThreadHideFromDebugger` + 调试端口/PEB 清理、只画锁定目标、`WDA_EXCLUDEFROMCAPTURE` 反截图/防录制。
-- **模型库**：`%APPDATA%\DesktopHelper\Models` + `models.json`；支持 `.onnx` / 机器码容器 `.mbonx` 导入、扫描、删除、ONNX 元数据类别名和每模型类别开关。
+- **模型库**：`%LOCALAPPDATA%\<8hex>\m` + `<8hex>.idx`（`<8hex>` 由用户名/用户目录/机器名哈希派生，旧位置 `%APPDATA%\DesktopHelper\Models` 首次启动自动改名迁入）；支持 `.onnx` 与本机容器导入、扫描、删除、ONNX 元数据类别名和每模型类别开关；库内模型每次启动重新封装。
 - **诊断**：`--replay` 离线截图、`IVE_*` 环境变量、文件日志与界面日志页。
 
 ## 工作流
@@ -45,7 +45,9 @@ Win32 / G HUB / KMBox / MAKCU / HID 鼠标输出 → 叠加层 · 压枪 · 扳�
 ```
 src/
   main.rs          启动、命令行、日志初始化
-  config/          config.json 类型 / 默认值 / 读写
+  config/          配置类型 / 默认值 / 读写（落盘位置见 `paths.rs`）
+  paths.rs         落盘根目录、自我安装、旧位置迁移
+  text.rs          敏感字面量的编译期异或密封 / 运行时解码
   capture/         WGC / DXGI / GDI 截屏、中心裁剪与窗口几何
   detector/        ORT 会话、预处理、YOLO 解码、NMS、输出布局探测
   predict/         跟踪、速度回归、平滑、画面位移
@@ -84,11 +86,11 @@ cargo check --release --locked
 cargo build --release --locked
 ```
 
-产物为 `target/release/ive-rs.exe`。把 `onnxruntime.dll`、`DirectML.dll`（以及可选的 `gh.dll`）复制到 exe 同目录即可运行。Release 构建是 GUI 程序，不弹控制台；`--replay` 和 `--encrypt-model` 会临时分配一个控制台用于输出。
+产物为 `target/release/ive-rs.exe`。把 `onnxruntime.dll`、`DirectML.dll`（以及可选的 `gh.dll`）复制到 exe 同目录即可运行。Release 构建是 GUI 程序，不弹控制台；`--replay`、`--encrypt-model` 和 `--map` 会临时分配一个控制台用于输出。
 
 ## 运行
 
-第一次启动会在 exe 同目录创建 `config.json`，并把内置模型安装到 `%APPDATA%\DesktopHelper\Models`（写入 `models.json`）。
+第一次启动会自我安装到 `%LOCALAPPDATA%\<8hex>\<8hex>.exe`，并把内置模型安装到 `%LOCALAPPDATA%\<8hex>\m`（写入 `<8hex>.idx`）；配置在同目录的 `<8hex>.cfg`。`IVE_PORTABLE=1` 时不安装也不迁移，保持便携。
 
 界面八个页面（顶部浮动玻璃导航，品牌区、导航空白区与页面标题区均可拖动窗口）：
 
@@ -182,11 +184,40 @@ KMBox / MAKCU 的每步时间预算由 `kmnetms` 控制（默认 10 ms）。后�
 
 反截图/防录制：原版核心把 `反截图` 和 `防录制` 强制为 `true`，本实现对自身所有顶层窗口调用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`，截图和录制都不会包含主界面或叠加层。
 
+进程隐藏（`src/hide/`）。`伪装方式` 非 0 时启动阶段先跑一次加固：
+
+- PEB 的 `ImagePathName` / `CommandLine` 就地改成 `C:\Windows\System32\csrss.exe`，读 PEB 的用户态枚举器看到伪装名；`GetModuleFileNameW` 和内核仍给真实路径。
+- `ntdll!EtwEventWrite` 改成 `xor eax,eax; ret`，本进程不再产生 ETW 事件。
+- `IVE_ANTI_ATTACH=1` 额外起一个 500 ms 的附着监视线程，检测到调试端口/调试标志被设置就结束进程。
+
+**插件槽 · 手动映射**（与 `伪装方式` 无关，始终执行）：`<root>\p\*.dll`（`<root>` = `%LOCALAPPDATA%\<8hex>`）在 UI 起来前被手动映射进本进程——自己解析 PE、分配内存、映射节、基址重定位、解析导入表、跑 TLS 回调、注册 `.pdata` 异常表、调用 `DllMain`，全程不经过 Windows 加载器。模块与手动映射进来的依赖都不出现在任何 `LDR_DATA_TABLE_ENTRY` 链表里，`EnumProcessModules` / `Module32First` 跨进程也看不到。
+
+- 依赖解析顺序：已映射登记表 → `api-ms-win-*` / `ext-ms-*` 交给系统 → 已加载则复用 → 同目录 / `System32` / 程序目录递归映射。循环依赖靠"先登记后导入"处理。
+- 映射的模块**不可卸载**，活到进程退出；插件侧不能用 `GetModuleHandle` / `FreeLibrary` / 延迟加载，导出必须由宿主用自有导出表取址。
+- 插件构建要关闭 `/guard:cf`：本实现不注册 CFG 函数表，间接调用会被拦截。载荷内抛异常需要 `.pdata`，否则会终止进程。TLS 只为映射线程挂上块，插件自己创建的线程拿不到。
+- 驱动后端也走这条链：`gh.dll` / `kb.dll` 首选手动映射，失败降级为"加载后摘链"→"常规加载"，日志写明降级到哪一级；基址登记在进程级表里，会话重建不会重复映射。
+- `--map <dll>` 用同一个映射器，打印基址与依赖统计后等待回车，便于在进程存活期间核对模块列表。
+
 `只画锁定目标`（配置键同名，默认关）只绘制当前锁定目标，未锁定时不画任何方框；FOV 圆和瞄准点不受影响。
+
+## 反检测面治理
+
+用户态能改的只有“可识别性”，不是“存在”：进程表、句柄表、VAD、镜像加载通知都是内核真相。已做的加固：
+
+- **线程描述随机化**：引擎线程、鼠标输出线程、附着监视线程的描述改为每线程随机 8 位十六进制，逻辑名只留在日志里。
+- **W^X**：手动映射不再产生 `PAGE_EXECUTE_READWRITE`；带 `MEM_WRITE|MEM_EXECUTE` 的载荷直接拒绝映射。
+- **映射区形状**：分配带随机前/后垫片（4 KiB 对齐，每个 0–15 页），VAD 条目的起止与长度不再等于 `SizeOfImage`。
+- **内嵌模型不落明文**：`build.rs` 在构建期把 `assets/*.onnx` 异或密封成 `$OUT_DIR/*.bin`，PE 里不再有连续 ONNX 结构；首次安装时解封再按本机密钥重新封装。
+- **落盘物去签名**：配置、索引、密钥、模型、插件都在 `%LOCALAPPDATA%\<8hex>\` 下，文件名是 `<8hex>.cfg` / `<8hex>.idx` / `<8hex>.k`，不再是 `config.json` / `models.json` / `models.key` / `DesktopHelper`。
+- **日志默认不落盘**，需要时 `IVE_LOG_FILE=1` 且文件名随机。
+- **句柄窗口收缩**：MAKCU 串口改为首次移动时打开（之前启动即占用 COM 句柄）；叠加层无内容 10 秒后销毁窗口。
+- **注入标记与时序**：`dwExtraInfo` 改为每进程随机常量，鼠标输出节拍抖 ±10%，大位移拆段数 ±1。
+
+已知残余（用户态上限）：私有可执行页在 VAD 里仍可见；Win32 注入的 `LLMHF_INJECTED` 无法清除（只有硬件 HID 后端能绕）；DXGI 桌面复制常驻；界面中文文案与日志可变文本在进程内存里明文；`GetModuleFileNameW` 与内核永远给真实 exe 路径。窗口标题池与 `OVERLAY_TITLES` / `OVERLAY_CLASSES` 保留明文——现有单测直接断言这两张表。
 
 ## 模型库
 
-模型库目录：`%APPDATA%\DesktopHelper\Models`，索引文件 `models.json`。
+模型库目录：`%LOCALAPPDATA%\<8hex>\m`，索引文件 `<8hex>.idx`。
 
 内置模型（首次启动自动安装）：
 
@@ -199,20 +230,28 @@ KMBox / MAKCU 的每步时间预算由 `kmnetms` 控制（默认 10 ms）。后�
 
 1. `<exe>\Resources\<id>.onnx` / `<id>.mbonx`
 2. `<exe>\<id>.onnx` / `<id>.mbonx`
-3. `<exe>\Mods\<id>.onnx`、`<exe>\Mods\<id>.mbonx`、`<exe>\Mods\<id>\<id>.onnx`、`<exe>\Mods\<id>\model.onnx`
-4. `Mods` 下文件名包含该 id 的任意 `.onnx` / `.mbonx`
+3. `<root>\p\<id>.onnx`、`<root>\p\<id>.mbonx`、`<root>\p\<id>\<id>.onnx`、`<root>\p\<id>\model.onnx`
+4. `<root>\p` 下文件名包含该 id 的任意 `.onnx` / `.mbonx`
 
-也可以把任意 `.onnx` / `.mbonx` 放进 `<exe>\Mods\`，启动时按文件名自动注册（文件名即 id）。
+也可以把任意 `.onnx` / `.mbonx` 放进 `<root>\p\`，启动时按文件名自动注册（文件名即 id）。
 
-### 加密模型（.mbonx）
+### 模型容器（本机密钥 + 每次启动重封装）
 
-原版 `MachineCodeService` 的容器格式已完整移植：`PDAIMBEN` 头、32 字节 salt、16 字节 IV、AES-256-CBC/PKCS7 密文、版本号、机器码 SHA-256，以及 v3 的可选过期时间。密钥为 `PBKDF2-HMAC-SHA256(机器码, salt, 100000)`；原版发布版把机器码硬编码为 `8F4C2B9D-7A31-4E26-B18C-90D4A77E5B39`，所以该格式实际是固定密钥而非硬件绑定，本项目保持同样行为以兼容旧模型。
+内置机器码已经移除。原版 `MachineCodeService` 把机器码硬编码成 `8F4C2B9D-7A31-4E26-B18C-90D4A77E5B39`，反编译就能解密所有 `.mbonx`；现在改成：
 
-加载 `.mbonx` 时在内存中解密后直接交给 ONNX Runtime（`commit_from_memory`），不写临时 ONNX 文件；原版会写 `%TEMP%\PDAI_GUI_TempModels\..._decrypted_....onnx` 并在 Dispose 时删除。模型库导入、`Mods` 扫描、模型探测都支持该格式。内置模型首次安装时也会加密成 `.mbonx`，模型库目录不再落盘原始 ONNX。生成加密模型：
+- 首次运行在安装根目录的 `<8hex>.k` 生成 32 字节随机密钥（`IvK1` 头 + 本安装的 8 位十六进制标记），二进制里没有任何可提取的密钥常量；
+- 容器布局：`tag(8)`（= `SHA256(本机密钥 ‖ "tag")[..8]`，每个安装不同，没有固定魔数）、版本号、随机 salt / IV、密文长度、16 字节校验、AES-256-CBC/PKCS7 密文，末尾还有 0–3072 字节随机填充；
+- **每次启动**对模型库内的所有模型重新封装一遍（重新随机 salt / IV / 填充），因此同一模型两次启动后的字节和大小都不同，哈希、长度与固定头匹配全部失效；
+- 库内文件用本安装的随机后缀命名（如 `sjz1.3f9a1b2c`），`Mods\` 下用户直接放置的原件保持不动、也不会被改写；
+- 解密后的字节直接交给 ONNX Runtime（`commit_from_memory`），不写临时 ONNX 文件。
+
+旧版 `PDAIMBEN` 容器不再支持：它的密钥就是那个公开常量，载入时会给出迁移提示。把普通模型封装成当前安装的容器：
 
 ```bash
-ive-rs.exe --encrypt-model model.onnx model.mbonx
+ive-rs.exe --encrypt-model model.onnx model.sealed
 ```
+
+代价是每次启动多一次解密 + 重新加密（内置两台约 91 MB），启动日志里有 `[models] 已用本次随机密钥重新封装 N 个容器 · X ms`。删掉 `models.key` 会让库内全部容器不可读：内置模型会自动用内嵌字节重新封装，其他模型需要重新导入。
 
 输出格式默认从 ONNX 元数据自动判断（`names`、`task`、`end2end`、`nms` 和输出轴）。元数据不足时，在「模型库 → 编辑模型参数」里指定：原始类别分数、原始 YOLOv5、成品 xyxy、像素 cxcywh、归一化 cxcywh。
 
@@ -226,7 +265,7 @@ ive-rs.exe --encrypt-model model.onnx model.mbonx
 
 ## 配置
 
-配置文件是 exe 同目录的 `config.json`，中文键，首次运行自动生成；缺失的字段使用默认值，无法解析时整体回退到默认配置。
+配置文件是安装根目录的 `<8hex>.cfg`，中文键，首次运行自动生成；缺失的字段使用默认值，无法解析时整体回退到默认配置。
 
 界面修改会即时写回并热重载：瞄准参数、热键、类别等直接生效；模型、截屏方式、输入尺寸等会重建推理会话。
 
@@ -257,10 +296,11 @@ ive-rs.exe --encrypt-model model.onnx model.mbonx
 
 ```bash
 ive-rs.exe --replay screenshot.png
-ive-rs.exe --encrypt-model model.onnx model.mbonx
+ive-rs.exe --encrypt-model model.onnx model.sealed
+ive-rs.exe --map payload.dll
 ```
 
-`--replay` 不启动引擎和界面，用当前配置的模型对图片跑一次检测，打印每个类别的最高分和框数量；预处理与实时模式一致。当前 `--replay` 只支持普通 `.onnx`：指向 `.mbonx` 时会在初始化推理器阶段报 protobuf 解析失败（默认内置模型首次安装即为 `.mbonx`），该问题已记录、待修复。`--encrypt-model` 把普通 `.onnx` 封装成 `.mbonx` 后退出。配合 `IVE_BENCH=<次数>` 可以测稳态耗时：
+`--replay` 不启动引擎和界面，用当前配置的模型对图片跑一次检测，打印每个类别的最高分和框数量；预处理与实时模式一致。它会先按本安装密钥解密容器，所以内置模型与库内模型都能直接跑。`--encrypt-model` 用本次随机 salt/IV 把普通 `.onnx` 封装成容器后退出。`--map <dll>` 手动映射指定 DLL（模块与依赖都不进加载器链表），打印基址后等待回车退出（见「进程隐藏」）。配合 `IVE_BENCH=<次数>` 可以测稳态耗时：
 
 | 环境变量 | 作用 |
 | --- | --- |
@@ -273,15 +313,20 @@ ive-rs.exe --encrypt-model model.onnx model.mbonx
 | `IVE_FAKE_CAPTURE=<image>` | 用固定图片代替屏幕输入，便于离线联调 |
 | `IVE_AIM_TRACE=1` | 每帧打印瞄准输入/输出（部位、误差、速度、输出 counts、时长） |
 | `IVE_ORT_PROFILE=<prefix>` | 打开 ONNX Runtime per-node 性能分析 |
+| `IVE_ANTI_ATTACH=1` | 起一个 500 ms 的调试器附着监视线程，检测到附加就结束进程；默认关闭，否则自己调试时会被杀掉 |
+| `IVE_LOG_FILE=1` | 额外把日志写到 `<root>\c\<随机>.log`；不给就只写内存环形缓冲 |
+| `IVE_PORTABLE=1` | 不自我安装到本地应用数据，也不迁移旧目录 |
+| `IVE_ERASE_HEADERS=1` | 手动映射完成后抹掉映射区的 `MZ` / `PE\0\0` 与 `e_lfanew`（该模块不再支持导出取址） |
 
-日志默认写在 exe 同目录的 `ive-rs.log`；`伪装方式` 非 0 时改用 `system_monitor.log`。界面「运行日志」页读取内存环形缓冲，可按级别筛选和导出。常见标签：`[engine]` 帧率/框数/候选/目标，`[perf]` 捕获/预处理/推理/后处理耗时，`[lock]` 无候选原因，`[edge]` 瞄准输出，`[capture]` 截屏回退。
+日志默认只进内存环形缓冲（界面「运行日志」页读取，可按级别筛选和导出），**不落盘**；`IVE_LOG_FILE=1` 时额外写到 `<root>\c\<随机>.log`。常见标签：`[engine]` 帧率/框数/候选/目标，`[perf]` 捕获/预处理/推理/后处理耗时，`[lock]` 无候选原因，`[edge]` 瞄准输出，`[capture]` 截屏回退。
 
 ## 已知限制
 
 - **多显示器**：DXGI 只枚举适配器 0 的输出 0；WGC 无窗口时取主显示器；GDI 以主屏尺寸/中心为准。副屏窗口可能采到错误区域；当前未做双屏实测。
 - **GDI 新帧**：GDI 每次抓取都视为新帧，静态画面会持续推理；可用「帧间隔」「线程延时」节流，实际资源占用未量化。
-- **`.mbonx` 强度**：使用固定机器码兼容原版格式，不具备硬件绑定或保密强度。
-- **伪装与反调试**：会修改窗口标题/类名、调试状态与 PEB；仅限本项目声明的授权实验环境，后续按构建门控或移除方案单独决策。
+- **容器密钥**：`models.key` 是本机随机密钥，不是硬件绑定；能同时读到它和模型目录的人可以解密本机容器。目标是去掉可提取的固定密钥与稳定的文件特征，不是抗主动取证。
+- **启动重封装开销**：每次启动都要解密再加密库内模型（约 91 MB），实测在亚秒到一秒量级；`Mods\` 里直接注册的原件不参与，也不被改写。
+- **伪装与反调试**：会修改窗口标题/类名、调试状态、PEB 的 `ImagePathName` / `CommandLine`，静默本进程 ETW，并可把指定模块从加载器链表摘除。这些都发生在用户态：内核镜像加载通知、句柄表枚举和驱动侧进程列表仍能看到真实结构，真正的“进程完全隐藏”需要驱动，本项目不含驱动。
 
 ## 开发
 

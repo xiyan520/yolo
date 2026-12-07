@@ -14,19 +14,23 @@ mod aim;
 mod backend;
 mod capture;
 mod classes;
+mod cli;
 mod config;
 mod detector;
 mod diagnose;
 mod disguise;
 mod engine;
 mod file_io;
+mod hide;
 mod input;
 mod log;
 mod models;
 mod overlay;
+mod paths;
 mod predict;
 mod recoil;
 mod replay;
+mod text;
 mod ui;
 mod winutil;
 #[cfg(test)]
@@ -44,38 +48,15 @@ use crate::config::Config;
 use crate::engine::Shared;
 use crate::models::ModelStore;
 
-/// `--replay <png>` runs the model against a screenshot and exits, without
-/// opening a window or touching the mouse.
-fn replay_request() -> Option<std::path::PathBuf> {
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        if arg == "--replay" {
-            return args.next().map(std::path::PathBuf::from);
-        }
-    }
-    None
-}
-
-/// `--encrypt-model <plain.onnx> <out.mbonx>`: wrap a model in the original
-/// machine-bound container and exit.
-fn encrypt_request() -> Option<(std::path::PathBuf, std::path::PathBuf)> {
-    let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        if arg == "--encrypt-model" {
-            let source = args.next()?;
-            let destination = args.next()?;
-            return Some((source.into(), destination.into()));
-        }
-    }
-    None
-}
-
 fn main() -> Result<()> {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         timeBeginPeriod(1);
     }
-    if replay_request().is_some() || encrypt_request().is_some() {
+    if cli::replay_request().is_some()
+        || cli::encrypt_request().is_some()
+        || cli::map_request().is_some()
+    {
         // The release build has no console; these CLI modes need one to print into.
         unsafe {
             let _ = windows::Win32::System::Console::AllocConsole();
@@ -87,12 +68,27 @@ fn main() -> Result<()> {
 }
 
 fn run() -> Result<()> {
-    if let Some((source, destination)) = encrypt_request() {
+    // 落盘物都在 `%LOCALAPPDATA%\<8hex>\`，旧位置在读写之前先改名迁入。
+    if !crate::paths::portable() {
+        let _ = crate::paths::migrate_legacy();
+    }
+    if let Some(dll) = cli::map_request() {
+        // 手动映射：模块与依赖都不进加载器链表；进程存活期间可观察。
+        let module = crate::hide::map_hidden(&dll)?;
+        eprintln!(
+            "已无痕映射 {} @ 0x{:X} · {} 字节",
+            module.key, module.base, module.size
+        );
+        eprintln!("按回车退出…");
+        let _ = std::io::stdin().read_line(&mut String::new());
+        return Ok(());
+    }
+    if let Some((source, destination)) = cli::encrypt_request() {
         crate::models::encrypted::encrypt_file(&source, &destination)?;
         eprintln!("已生成加密模型 {}", destination.display());
         return Ok(());
     }
-    if let Some(image) = replay_request() {
+    if let Some(image) = cli::replay_request() {
         // Offline diagnosis: no window, no engine thread, just the model.
         let cfg = Config::load_or_create(&Config::path());
         let mut store = ModelStore::load();
@@ -111,21 +107,20 @@ fn run() -> Result<()> {
         return outcome;
     }
 
-    // File + in-memory log lives next to the executable. The file name follows
-    // 伪装方式 so a disguised install does not advertise itself in its logs.
+    // 日志默认只进内存环形缓冲（界面「运行日志」页）；`IVE_LOG_FILE=1` 才落盘，
+    // 且写在安装目录的 `c` 下、文件名随机。
+    // 自我安装：从下载目录直接双击运行时，进程会迁到安装根目录再继续。
+    if !crate::paths::portable() && crate::paths::ensure_installed()? {
+        return Ok(());
+    }
     let startup = Instant::now();
-    let exe_dir = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-        .unwrap_or_else(|| std::path::PathBuf::from("."));
     let cfg_path = Config::path();
     let mut cfg = Config::load_or_create(&cfg_path);
-    let log_name = if cfg.disguise == crate::config::DISGUISE_OFF {
-        "ive-rs.log"
-    } else {
-        "system_monitor.log"
-    };
-    log::init(exe_dir.join(log_name));
+    if std::env::var_os("IVE_LOG_FILE").is_some() {
+        let dir = crate::paths::cache_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        log::init(dir.join(format!("{}.log", crate::hide::thread_name())));
+    }
     if cfg.disguise == crate::config::DISGUISE_OFF {
         crate::logln!("==============================================");
         crate::logln!(" ive-rs 2.0  (Rust rewrite of IVE.exe)");
@@ -140,8 +135,24 @@ fn run() -> Result<()> {
     crate::logln!("[config] {}", cfg_path.display());
     crate::logln!("[startup] 配置/日志 {:.1} ms", startup.elapsed().as_secs_f64() * 1000.0);
     if cfg.disguise != crate::config::DISGUISE_OFF {
-        crate::disguise::hide_process_from_debugger();
-        crate::logln!("[disguise] 已隐藏调试线程并清除 PEB / 调试端口状态");
+        crate::hide::harden();
+    }
+
+    // 插件槽：`Mods\*.dll` 手动映射进本进程。与伪装无关，始终执行。
+    let (mapped_plugins, failed_plugins) = crate::hide::load_plugins();
+    if mapped_plugins > 0 || !failed_plugins.is_empty() {
+        crate::logln!(
+            "[sys] 插件槽：映射 {} 个 DLL{}",
+            mapped_plugins,
+            if failed_plugins.is_empty() {
+                String::new()
+            } else {
+                format!(" · {} 个失败", failed_plugins.len())
+            }
+        );
+        for message in &failed_plugins {
+            crate::logwarn!("[sys] 插件 {message}");
+        }
     }
 
     let mut stage = Instant::now();
@@ -179,6 +190,20 @@ fn run() -> Result<()> {
             ModelStore::mods_dir().display()
         );
     }
+    // 每次启动用本次随机 salt / IV 重新封装库内所有模型：磁盘字节每启动一次都
+    // 不同，基于哈希、大小或固定头的特征匹配全部失效。
+    let reseal_started = Instant::now();
+    let (sealed, failures) = store.reseal_library();
+    crate::logln!(
+        "[models] 已用本次随机密钥重新封装 {} 个容器 · {:.1} ms{}",
+        sealed,
+        reseal_started.elapsed().as_secs_f64() * 1000.0,
+        if failures > 0 {
+            format!(" · {failures} 个失败")
+        } else {
+            String::new()
+        },
+    );
     crate::logln!(
         "[models] {} 个模型 · {}",
         store.entries().len(),

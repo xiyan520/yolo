@@ -35,6 +35,8 @@ pub(super) struct Driver {
     /// 上一次打印“等待桌面新画面”的时间：间歇刷新时最多每秒一行。
     pub(super) wait_logged: Option<Instant>,
     pub(super) last_render: Instant,
+    /// 覆盖层空闲计时：10 秒无内容就销毁窗口，见 `render_overlay`。
+    pub(super) overlay_idle: Option<Instant>,
     /// `IVE_AIM_TRACE=1`: one line per Edge frame with every aim input/output.
     pub(super) aim_trace: bool,
 }
@@ -89,6 +91,7 @@ impl Driver {
             stale_frames: 0,
             wait_logged: None,
             last_render: Instant::now(),
+            overlay_idle: None,
             aim_trace: std::env::var_os("IVE_AIM_TRACE").is_some(),
         }
     }

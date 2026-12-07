@@ -4,6 +4,17 @@ use super::resolved::{timestamp, ModelProbe, ResolvedModel};
 use crate::file_io::{cleanup_file, publish_file};
 
 impl ModelStore {
+    /// 把库内文件就地封装成当前安装的容器：只有明文才处理，已封装或旧版
+    /// 容器（`load` 报错）原样保留，交给 `reseal_library` 或迁移提示。
+    pub(super) fn seal_in_place(&self, path: &Path) -> Result<()> {
+        if !matches!(super::encrypted::load(path), Ok(None)) {
+            return Ok(());
+        }
+        let plain = fs::read(path).with_context(|| format!("读取 {}", path.display()))?;
+        let container = super::encrypted::encrypt_bytes(&plain)?;
+        crate::file_io::publish_file(path, &container, true)
+    }
+
     pub fn save_model_settings(
         &mut self,
         id: &str,
@@ -85,8 +96,8 @@ impl ModelStore {
                 Ok(())
             }
             Err(err) => {
-                self.last_error = Some(format!("写入 models.json 失败: {err:#}"));
-                Err(err.context("写入 models.json"))
+                self.last_error = Some(format!("写入模型索引失败: {err:#}"));
+                Err(err.context("写入模型索引"))
             }
         }
     }
