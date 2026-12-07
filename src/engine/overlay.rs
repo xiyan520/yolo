@@ -11,7 +11,21 @@ impl Driver {
         let capture_size = frame.capture_size;
         let img_size = frame.img_size;
 
-        if self.rt.overlay_on {
+        // 没有可画的东西就不该让覆盖层窗口常驻：空白后停留 10 秒就销毁，
+        // 下次有框时再创建（代价约一帧）。
+        let content = self.rt.overlay_on
+            && (!frame.predictions.is_empty() || target.locked.is_some());
+        if content {
+            self.overlay_idle = None;
+        } else {
+            let since = *self.overlay_idle.get_or_insert_with(Instant::now);
+            if since.elapsed() >= Duration::from_secs(10) {
+                self.overlay = None;
+                self.overlay_idle = None;
+            }
+        }
+
+        if content {
             if self.overlay.is_none() {
                 match Overlay::new(capture_size as i32, capture_size as i32, self.cfg.disguise) {
                     Ok(o) => self.overlay = Some(o),

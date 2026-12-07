@@ -60,15 +60,30 @@ pub fn run(image_path: &Path, cfg: &Config, store: &mut ModelStore) -> Result<()
         .resolve(&id)
         .with_context(|| format!("加载模型 {id}"))?;
 
-    let mut detector = Detector::new(
-        &resolved.path,
-        &resolved.entry,
-        cfg.image_size,
-        // Score everything: the point of the replay is to see sub-threshold hits.
-        0.01,
-        cfg.device,
-        cfg.gpu_index,
-    )
+    // 模型库里的容器用本安装密钥封装，先解密再交给 ORT（原先这里直接按路径
+    // 打开，默认内置模型就是容器，所以 `--replay` 必定失败）。
+    let decrypted = crate::models::encrypted::load(&resolved.path)
+        .with_context(|| format!("读取模型 {}", resolved.path.display()))?;
+    let mut detector = match &decrypted {
+        Some(bytes) => Detector::new_from_bytes(
+            bytes,
+            &resolved.entry.name,
+            &resolved.entry,
+            cfg.image_size,
+            // Score everything: the point of the replay is to see sub-threshold hits.
+            0.01,
+            cfg.device,
+            cfg.gpu_index,
+        ),
+        None => Detector::new(
+            &resolved.path,
+            &resolved.entry,
+            cfg.image_size,
+            0.01,
+            cfg.device,
+            cfg.gpu_index,
+        ),
+    }
     .with_context(|| "初始化推理器")?;
 
     let size = detector.img_size;

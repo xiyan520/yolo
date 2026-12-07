@@ -11,10 +11,7 @@ pub struct ModelStore {
 
 impl ModelStore {
     pub fn models_dir() -> PathBuf {
-        let base = std::env::var("APPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from("."));
-        base.join("DesktopHelper").join("Models")
+        crate::paths::models_dir()
     }
 
     pub fn load() -> Self {
@@ -22,7 +19,7 @@ impl ModelStore {
     }
 
     pub(crate) fn load_at(dir: PathBuf) -> Self {
-        let index_path = dir.join("models.json");
+        let index_path = dir.join(format!("{}.idx", crate::paths::tag()));
         let mut store = Self {
             dir,
             index_path,
@@ -53,19 +50,16 @@ impl ModelStore {
                     store.entries = entries;
                 }
                 Err(err) => {
-                    store.last_error = Some(format!("models.json 解析失败: {err}"));
+                    store.last_error = Some(format!("模型索引解析失败: {err}"));
                 }
             }
         }
         store
     }
 
-    /// 外部模型目录：程序目录下的 `Mods`（文件名即模型 id，丢进去就能用）。
+    /// 外部模型目录：与插件同一个目录（默认 `<root>\m` 下的 `p`），文件名即模型 id。
     pub fn mods_dir() -> PathBuf {
-        std::env::current_exe()
-            .ok()
-            .and_then(|exe| exe.parent().map(|dir| dir.join("Mods")))
-            .unwrap_or_else(|| PathBuf::from("Mods"))
+        crate::paths::plugin_dir()
     }
 
     /// 把 `Mods/` 下的 `.onnx` / `.mbonx` 按文件名注册进模型库。
@@ -123,7 +117,7 @@ impl ModelStore {
             added.push(id);
         }
         if !added.is_empty() && self.save().is_err() {
-            self.last_error = Some("写入 models.json 失败（Mods 注册结果未保存）".to_string());
+            self.last_error = Some("写入模型索引失败（Mods 注册结果未保存）".to_string());
         }
         added
     }
@@ -147,6 +141,11 @@ impl ModelStore {
         let Ok(read) = fs::read_dir(&self.dir) else {
             return Vec::new();
         };
+        let index_name = self
+            .index_path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
         read.flatten()
             .map(|e| e.path())
             .filter(|path| {
@@ -154,7 +153,7 @@ impl ModelStore {
                     .file_name()
                     .map(|s| s.to_string_lossy().to_lowercase())
                     .unwrap_or_default();
-                if name == "models.json" || known.contains(&name) {
+                if name == index_name || known.contains(&name) {
                     return false;
                 }
                 is_model_file(path)

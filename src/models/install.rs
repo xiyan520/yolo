@@ -9,21 +9,37 @@ impl ModelStore {
     pub fn install_bundled(&mut self) -> Result<Vec<String>> {
         let mut installed = Vec::new();
         for model in BUNDLED {
-            let dest = self.dir.join(model.file_name);
+            // 容器名带本次安装的随机标记，目录里看不到固定后缀。
+            let dest = self
+                .dir
+                .join(format!("{}.{}", model.id, super::keyring::blob_ext()));
             let registered = self.entries.iter().find(|entry| entry.id == model.id);
 
-            if registered.is_some_and(|entry| entry.path().is_file()) {
+            // 已注册且文件可用（本安装容器或普通 onnx）：保留原登记，不重写。
+            // 旧版机器码容器无法解密，会走下面的重新封装与改名。
+            if registered.is_some_and(|entry| {
+                entry.path().is_file() && !super::encrypted::is_legacy(&entry.path())
+            }) {
                 continue;
             }
-            let registered = registered.is_some();
+            let previous = registered.map(|entry| entry.path());
+            let registered = previous.is_some();
 
-            if !dest.exists() {
-                // Ship the built-in models as the same machine-bound container
-                // as external `.mbonx`, so the library never holds raw ONNX.
-                let container = super::encrypted::encrypt_bytes(model.bytes)
+            if !dest.exists() || super::encrypted::load(&dest).is_err() {
+                // 内置模型在 exe 里是构建期密封的字节，先解封再按本机密钥封装。
+                let plain = super::presets::unseal(model.bytes).with_context(|| {
+                    format!("解封内置模型 {}（构建产物与密钥不同步？）", model.id)
+                })?;
+                let container = super::encrypted::encrypt_bytes(&plain)
                     .with_context(|| format!("加密内置模型 {}", model.id))?;
                 fs::write(&dest, &container)
                     .with_context(|| format!("写入内置模型 {}", dest.display()))?;
+            }
+            // 旧命名的容器留在库里就是一条稳定的文件特征，顺手删掉。
+            if let Some(old) = previous {
+                if old != dest && old.parent() == Some(self.dir.as_path()) {
+                    let _ = crate::file_io::cleanup_file(&old);
+                }
             }
 
             let file_bytes = fs::metadata(&dest)
@@ -51,6 +67,48 @@ impl ModelStore {
             installed.push(model.id.to_string());
         }
         Ok(installed)
+    }
+
+    /// 每次启动都用本次随机 salt/IV 重新封装库里所有模型：磁盘字节每启动一次
+    /// 都不同，基于哈希、长度或固定头的特征匹配全部失效。代价是一次启动期的
+    /// 解密 + 重新加密（内置两台约 91 MB，实测量级在亚秒到一秒之间）。
+    ///
+    /// 只处理模型库目录里的文件：`Mods` 下直接注册的是用户自己的原件，不动。
+    pub fn reseal_library(&mut self) -> (usize, usize) {
+        let mut sealed = 0;
+        let mut failed = 0;
+        for entry in &self.entries {
+            let path = entry.path();
+            if !path.is_file() || !path.starts_with(&self.dir) {
+                continue;
+            }
+            let plain = match super::encrypted::load(&path) {
+                Ok(Some(bytes)) => bytes,
+                Ok(None) => match fs::read(&path) {
+                    Ok(bytes) => bytes,
+                    Err(err) => {
+                        crate::logwarn!("[models] 读取 {} 失败: {err}", path.display());
+                        failed += 1;
+                        continue;
+                    }
+                },
+                Err(err) => {
+                    crate::logwarn!("[models] {} 跳过重新封装: {err:#}", path.display());
+                    failed += 1;
+                    continue;
+                }
+            };
+            let outcome = super::encrypted::encrypt_bytes(&plain)
+                .and_then(|container| crate::file_io::publish_file(&path, &container, true));
+            match outcome {
+                Ok(()) => sealed += 1,
+                Err(err) => {
+                    crate::logwarn!("[models] 重新封装 {} 失败: {err:#}", path.display());
+                    failed += 1;
+                }
+            }
+        }
+        (sealed, failed)
     }
 
     /// Imports every `.onnx` / `.mbonx` in `dir` (top level only).
@@ -161,12 +219,14 @@ impl ModelStore {
         if !source.exists() {
             bail!("模型文件不存在: {}", source.display());
         }
+        // 库里已经封装好的容器直接用它的名字（随机后缀），不再按 id 重命名。
+        let in_library = source.parent() == Some(self.dir.as_path());
         let ext = source
             .extension()
             .and_then(|e| e.to_str())
             .map(|s| s.to_lowercase())
             .unwrap_or_default();
-        if ext != "onnx" && ext != "mbonx" {
+        if !in_library && ext != "onnx" && ext != "mbonx" {
             bail!("模型文件必须是 .onnx 或 .mbonx 格式");
         }
 
@@ -196,10 +256,15 @@ impl ModelStore {
             bail!("已存在名为 \"{name}\" 的模型");
         }
 
-        let file_name = format!("{id}.{ext}");
-        let dest = self.dir.join(&file_name);
+        let dest = if in_library {
+            source.to_path_buf()
+        } else {
+            self.dir.join(format!("{id}.{ext}"))
+        };
         if source != dest.as_path() {
             fs::copy(source, &dest).with_context(|| format!("复制模型到 {}", dest.display()))?;
+            // 导入当即封装：库里不留下明文原件。
+            self.seal_in_place(&dest)?;
         }
         let file_bytes = if probe.file_bytes > 0 {
             probe.file_bytes

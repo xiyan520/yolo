@@ -7,11 +7,7 @@ use super::*;
 
 impl Config {
     pub fn path() -> PathBuf {
-        std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("config.json")
+        crate::paths::config_file()
     }
 
     /// Loads the configuration, writing the defaults out when the file is absent

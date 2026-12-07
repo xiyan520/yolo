@@ -19,6 +19,11 @@ fn send_edge(input: &mut Input, aim: (i32, i32), duration_ms: i32) -> bool {
     true
 }
 
+fn jittered_interval() -> Duration {
+    // 固定 120 Hz 节拍本身是可匹配的时序指纹，抖 ±10% 不改变输出能力。
+    OUTPUT_INTERVAL.mul_f64(0.9 + rand::random::<f64>() * 0.2)
+}
+
 pub(super) fn run(
     mut input: Input,
     shared: &Shared,
@@ -42,7 +47,7 @@ pub(super) fn run(
             }
             now = Instant::now();
         }
-        next = now + OUTPUT_INTERVAL;
+        next = now + jittered_interval();
         let request = latest.lock().ok().and_then(|slot| *slot);
         let usable = request.filter(|request| {
             shared.inferring()

@@ -19,7 +19,7 @@ impl ModelStore {
             }
         }
 
-        let mods = exe_dir.join("Mods");
+        let mods = crate::paths::plugin_dir();
         let candidates = [
             mods.join(format!("{id}.onnx")),
             mods.join(format!("{id}.mbonx")),

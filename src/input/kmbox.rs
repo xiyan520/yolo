@@ -4,7 +4,6 @@
 //! `kmNet_init(ip, port, uuid)`, `kmNet_mouse_move`, `kmNet_mouse_move_auto`
 //! and `kmNet_mouse_left`.
 
-use super::*;
 
 use std::ffi::CString;
 
@@ -37,7 +36,8 @@ pub(super) struct KmBox {
     ready: bool,
     last_try: Option<std::time::Instant>,
     reported: bool,
-    _module: windows::Win32::Foundation::HMODULE,
+    /// kb.dll：手动映射（无 `HMODULE`）或降级后的已加载句柄；跨会话复用。
+    _lib: crate::hide::HiddenLibrary,
 }
 
 fn candidates() -> Vec<std::path::PathBuf> {
@@ -61,25 +61,18 @@ impl KmBox {
     /// `None` means `kb.dll` itself is missing; the caller keeps the method
     /// selected and movement falls back to Win32 until the DLL appears.
     pub(super) fn new(ip: &str, port: i32, uuid: &str) -> Option<Self> {
-        let mut module = None;
+        let mut loaded = None;
         for path in candidates() {
             if !path.exists() {
                 continue;
             }
-            let wide: Vec<u16> = path
-                .to_string_lossy()
-                .encode_utf16()
-                .chain(std::iter::once(0))
-                .collect();
-            if let Ok(handle) =
-                unsafe { LoadLibraryW(windows::core::PCWSTR(wide.as_ptr())) }
-            {
+            if let Some(library) = crate::hide::load_library_hidden(&path, "kb.dll") {
                 crate::logln!("[input] 加载 KMBox 驱动 {}", path.display());
-                module = Some(handle);
+                loaded = Some(library);
                 break;
             }
         }
-        let Some(module) = module else {
+        let Some(lib) = loaded else {
             crate::logwarn!(
                 "[input] 未找到 kb.dll（尝试 kb.dll / dll\\x64\\kb.dll / native\\kb.dll），KMBox 不可用"
             );
@@ -87,18 +80,18 @@ impl KmBox {
         };
         unsafe {
             let (Some(init), Some(move_auto)) = (
-                GetProcAddress(module, s!("kmNet_init")),
-                GetProcAddress(module, s!("kmNet_mouse_move_auto")),
+                crate::hide::proc(&lib, "kmNet_init"),
+                crate::hide::proc(&lib, "kmNet_mouse_move_auto"),
             ) else {
                 crate::logwarn!("[input] kb.dll 缺少 kmNet_init / kmNet_mouse_move_auto 导出");
                 return None;
             };
             let init: InitFn = std::mem::transmute(init);
             let move_auto: MoveAutoFn = std::mem::transmute(move_auto);
-            let move_fn: Option<MoveFn> = GetProcAddress(module, s!("kmNet_mouse_move"))
-                .map(|proc| std::mem::transmute(proc));
-            let left: Option<LeftFn> = GetProcAddress(module, s!("kmNet_mouse_left"))
-                .map(|proc| std::mem::transmute(proc));
+            let move_fn: Option<MoveFn> = crate::hide::proc(&lib, "kmNet_mouse_move")
+                .map(|entry| std::mem::transmute(entry));
+            let left: Option<LeftFn> = crate::hide::proc(&lib, "kmNet_mouse_left")
+                .map(|entry| std::mem::transmute(entry));
             // `kmNet_init` is a blocking network handshake. The reference runs
             // it on the first move, not during startup, so a wrong IP cannot
             // delay session creation.
@@ -118,7 +111,7 @@ impl KmBox {
                 ready: false,
                 last_try: None,
                 reported: false,
-                _module: module,
+                _lib: lib,
             })
         }
     }
