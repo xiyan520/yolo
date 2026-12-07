@@ -44,7 +44,9 @@ impl IveApp {
             "makcu_com" if int_in(&value, 1, 256).is_none() => {
                 Some("MAKCU 串口需要 1–256 的整数".to_string())
             }
-            "overlay_target_color" | "overlay_normal_color" if !valid_color(&value) => {
+            "overlay_target_color" | "overlay_normal_color" | "ui_bg_color" | "ui_scene_color"
+                if !valid_color(&value) =>
+            {
                 Some("颜色需要 #RRGGBB 或 RRGGBB".to_string())
             }
             _ => None,
@@ -66,6 +68,14 @@ impl IveApp {
                 "makcu_com" => cfg.makcu_com_port = int_in(&value, 1, 256).unwrap_or(cfg.makcu_com_port),
                 "overlay_target_color" => cfg.overlay_target_color = value.clone(),
                 "overlay_normal_color" => cfg.overlay_normal_color = value.clone(),
+                "ui_bg_color" => {
+                    let body = value.trim().trim_start_matches('#');
+                    cfg.ui_bg_color = format!("#{}", body.chars().take(6).collect::<String>().to_ascii_uppercase());
+                }
+                "ui_scene_color" => {
+                    let body = value.trim().trim_start_matches('#');
+                    cfg.ui_scene_color = format!("#{}", body.chars().take(6).collect::<String>().to_ascii_uppercase());
+                }
                 _ => {}
             },
             false,
@@ -73,6 +83,85 @@ impl IveApp {
         );
         crate::logln!("[ui] 文本设置 {field}");
         true
+    }
+
+    pub(super) fn clear_modal_remark(&mut self, cx: &mut Context<Self>) {
+        self.discard_armed = false;
+        if let Some(ed) = self.model_editor.as_mut() {
+            if !ed.saving {
+                ed.description.clear();
+                ed.refresh_dirty();
+                cx.notify();
+            }
+        }
+    }
+
+    pub(super) fn modal_remark_key(&mut self, event: &gpui::KeyDownEvent, cx: &mut Context<Self>) {
+        let Some(ed) = self.model_editor.as_mut() else {
+            return;
+        };
+        if ed.saving {
+            return;
+        }
+        let key = event.keystroke.key.as_str();
+        if self.editing != Some("modal_description") {
+            if matches!(key, "enter" | "space") {
+                self.editing = Some("modal_description");
+                cx.notify();
+                cx.stop_propagation();
+            }
+            return;
+        }
+        match key {
+            "escape" => {
+                self.editing = None;
+                cx.notify();
+                cx.stop_propagation();
+            }
+            "enter" if !event.keystroke.modifiers.control => {
+                self.editing = None;
+                cx.notify();
+                cx.stop_propagation();
+            }
+            "backspace" => {
+                if event.keystroke.modifiers.control {
+                    ed.description.clear();
+                } else {
+                    ed.description.pop();
+                }
+                ed.refresh_dirty();
+                cx.notify();
+                cx.stop_propagation();
+            }
+            "v" if event.keystroke.modifiers.control => {
+                if let Some(clip) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    let clean: String = clip
+                        .chars()
+                        .filter(|c| !c.is_control())
+                        .take(40usize.saturating_sub(ed.description.chars().count()))
+                        .collect();
+                    ed.description.push_str(&clean);
+                    ed.refresh_dirty();
+                    cx.notify();
+                }
+                cx.stop_propagation();
+            }
+            _ => {
+                if let Some(text) = event.keystroke.key_char.as_deref() {
+                    if !text.is_empty() && !event.keystroke.modifiers.control {
+                        for ch in text.chars().filter(|c| !c.is_control()) {
+                            if ed.description.chars().count() >= 40 {
+                                break;
+                            }
+                            ed.description.push(ch);
+                        }
+                        ed.refresh_dirty();
+                        cx.notify();
+                        cx.stop_propagation();
+                    }
+                }
+            }
+        }
     }
 }
 

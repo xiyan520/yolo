@@ -24,6 +24,9 @@ pub const GLASS_TINT_DEFAULT: i32 = 30;
 pub const GLASS_HIGHLIGHT_DEFAULT: i32 = 55;
 pub const GLASS_SHADOW_DEFAULT: i32 = 45;
 pub const GLASS_TRANSITION_DEFAULT: i32 = 240;
+pub const GLASS_BLUR_DEFAULT: i32 = 2;
+pub const GLASS_REFRACTION_DEFAULT: i32 = 4;
+pub const GLASS_SATURATION_DEFAULT: i32 = 90;
 
 /// Disguise modes for the main window / overlay title.
 pub const DISGUISE_OFF: i32 = 0;

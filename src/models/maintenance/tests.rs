@@ -98,6 +98,7 @@ fn saving_model_settings_persists_and_applies_to_config() {
     store
         .save_model_settings(
             "test",
+            "测试备注",
             ModelKind::Yolo11,
             OutputFormat::Raw,
             640,
@@ -108,6 +109,8 @@ fn saving_model_settings_persists_and_applies_to_config() {
 
     let reopened = ModelStore::load_at(directory.path().to_path_buf());
     let entry = reopened.get("test").unwrap();
+    assert_eq!(entry.description, "测试备注");
+    assert_eq!(entry.display_title(), "测试备注");
     assert_eq!(entry.model_type, ModelKind::Yolo11);
     assert_eq!(entry.output_format, OutputFormat::Raw);
     assert_eq!(entry.image_size, 640);

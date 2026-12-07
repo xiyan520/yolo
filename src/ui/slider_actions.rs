@@ -22,7 +22,16 @@ impl IveApp {
 
     fn config_set_number(&mut self, field: &'static str, value: f32, cx: &mut Context<Self>) {
         let i = value.round() as i32;
-        let mut entered_custom = false;
+        if field.starts_with("glass_") {
+            let mut entered_custom = false;
+            self.edit_settings(|cfg| {
+                entered_custom = super::glass_panel::set_control(cfg, field, i).unwrap_or(false);
+            }, false, cx);
+            if entered_custom {
+                self.note("已进入自定义材质模式", false, cx);
+            }
+            return;
+        }
         self.edit_settings(
             |cfg| match field {
                 "confidence" => cfg.confidence = value,
@@ -62,31 +71,15 @@ impl IveApp {
                 "kmnet_ms" => cfg.kmnet_ms = i,
                 "kmnet_port" => cfg.kmnet_port = i,
                 "makcu_com" => cfg.makcu_com_port = i,
-                "glass_env" | "glass_contrast" | "glass_opacity" | "glass_tint"
-                | "glass_highlight" | "glass_shadow" => {
-                    entered_custom = cfg.glass_mode != crate::config::GLASS_CUSTOM;
-                    cfg.glass_mode = crate::config::GLASS_CUSTOM;
-                    match field {
-                        "glass_env" => cfg.glass_env = i,
-                        "glass_contrast" => cfg.glass_contrast = i,
-                        "glass_opacity" => cfg.glass_opacity = i,
-                        "glass_tint" => cfg.glass_tint = i,
-                        "glass_highlight" => cfg.glass_highlight = i,
-                        _ => cfg.glass_shadow = i,
-                    }
-                }
-                "glass_transition" => cfg.glass_transition = i,
                 _ => {}
             },
             false,
             cx,
         );
-        if entered_custom {
-            self.note("已进入自定义材质模式", false, cx);
-        }
     }
 
     fn modal_set_number(&mut self, field: &'static str, value: f32, cx: &mut Context<Self>) {
+        self.discard_armed = false;
         let Some(ed) = self.model_editor.as_mut() else {
             return;
         };
@@ -100,7 +93,7 @@ impl IveApp {
             "max_step" => ed.params.aim_max_step = i,
             _ => {}
         }
-        ed.dirty = true;
+        ed.refresh_dirty();
         cx.notify();
     }
 }

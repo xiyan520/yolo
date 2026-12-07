@@ -146,6 +146,9 @@ impl Config {
             (&mut self.glass_highlight, 0, 100),
             (&mut self.glass_shadow, 0, 100),
             (&mut self.glass_transition, 180, 420),
+            (&mut self.glass_blur, 0, 6),
+            (&mut self.glass_refraction, 0, 6),
+            (&mut self.glass_saturation, 50, 100),
         ] {
             let clamped = (*value).clamp(min, max);
             if clamped != *value {

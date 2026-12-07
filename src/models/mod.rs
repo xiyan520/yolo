@@ -191,6 +191,16 @@ pub struct ModelEntry {
 }
 
 impl ModelEntry {
+    /// 显示标题：有备注优先显示备注，未填写备注时回退到模型名称。
+    pub fn display_title(&self) -> &str {
+        let note = self.description.trim();
+        if note.is_empty() {
+            &self.name
+        } else {
+            note
+        }
+    }
+
     pub fn path(&self) -> PathBuf {
         PathBuf::from(&self.file_path)
     }

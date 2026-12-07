@@ -7,6 +7,7 @@ impl ModelStore {
     pub fn save_model_settings(
         &mut self,
         id: &str,
+        description: &str,
         model_type: ModelKind,
         output_format: OutputFormat,
         image_size: i32,
@@ -18,6 +19,7 @@ impl ModelStore {
         };
         let previous = self.entries[pos].clone();
         let entry = &mut self.entries[pos];
+        entry.description = description.trim().to_string();
         entry.model_type = model_type;
         entry.output_format = output_format;
         entry.image_size = image_size.max(0);

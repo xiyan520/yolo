@@ -9,7 +9,7 @@ use crate::config::Config;
 use crate::engine::{CaptureSlot, Shared};
 
 use super::jobs::{with_store, Message, Pending};
-use super::page::{ClassBatch, JobResult, LogFilter, Page};
+use super::page::{ClassBatch, JobResult, LogFilter, ModelFilter, Page};
 
 pub struct IveApp {
     pub(super) shared: Arc<Shared>,
@@ -25,6 +25,7 @@ pub struct IveApp {
     pub(super) pending: Option<Pending>,
     pub(super) open_dropdown: Option<&'static str>,
     pub(super) log_filter: LogFilter,
+    pub(super) model_filter: ModelFilter,
     pub(super) scrolls: Vec<ScrollHandle>,
     /// Hotkey slot currently waiting for a key press (mirrors the engine state so
     /// the row can show it). `Cell` keeps `hotkey_row(&self)` usable.
@@ -54,7 +55,9 @@ pub struct IveApp {
     /// Live slider preview; committed to config on release.
     pub(super) slider_drag: Option<super::slider_spec::SliderDrag>,
     /// Per-surface adaptive glass tokens and their transition state.
-    pub(super) glass: std::cell::RefCell<super::glass_runtime::GlassEngine>,
+    pub(super) glass: std::rc::Rc<std::cell::RefCell<super::glass_runtime::GlassEngine>>,
+    pub(super) motion: std::rc::Rc<std::cell::RefCell<super::motion_state::MotionState>>,
+    pub(super) glass_images: std::rc::Rc<std::cell::RefCell<super::glass_optics::SceneImages>>,
 }
 
 impl IveApp {
@@ -118,6 +121,7 @@ impl IveApp {
             pending: None,
             open_dropdown: None,
             log_filter: LogFilter::All,
+            model_filter: ModelFilter::All,
             scrolls,
             capturing: std::cell::Cell::new(None),
             watch_frames: 0,
@@ -133,6 +137,8 @@ impl IveApp {
             focus_modal: false,
             slider_drag: None,
             glass: super::glass_runtime::engine(),
+            glass_images: Default::default(),
+            motion: Default::default(),
         }
     }
 
@@ -146,8 +152,12 @@ impl IveApp {
         self.edit_error = None;
     }
 
-    /// Escape priority: dropdown → inline text → model editor.
+    /// Escape first cancels a live slider gesture, then closes the focused editor.
     pub(super) fn escape(&mut self, cx: &mut Context<Self>) {
+        if self.slider_drag.take().is_some() {
+            cx.notify();
+            return;
+        }
         if self.open_dropdown.is_some() {
             self.open_dropdown = None;
             cx.notify();
@@ -170,7 +180,7 @@ impl IveApp {
 
     /// False during the first moments after the window appears.
     pub(super) fn armed(&self) -> bool {
-        self.armed_at.elapsed() >= Duration::from_millis(1200)
+        self.armed_at.elapsed() >= Duration::from_millis(450)
     }
 
     pub(super) fn note(&mut self, text: impl Into<String>, error: bool, cx: &mut Context<Self>) {
@@ -199,6 +209,14 @@ impl IveApp {
             self.note(format!("保存配置失败：{err:#}"), true, cx);
         }
         cx.notify();
+    }
+
+    pub(super) fn canvas_color(&self) -> u32 {
+        super::theme::parse_hex_color(&self.cfg.ui_bg_color, super::theme::CANVAS)
+    }
+
+    pub(super) fn scene_color(&self) -> u32 {
+        super::theme::parse_hex_color(&self.cfg.ui_scene_color, super::theme::SCENE)
     }
 
     pub(super) fn scroll(&self) -> &ScrollHandle {

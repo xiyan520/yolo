@@ -1,159 +1,214 @@
 use super::*;
 
-use super::cards::{metric_tile, status_pill};
+use super::cards::{status_pill, telemetry_tile};
 
-fn spec_cell(label: &'static str, value: impl Into<SharedString>, highlight: bool) -> Div {
+fn hero_chip(label: &'static str, value: impl Into<SharedString>) -> Div {
     div()
-        .flex().flex_col().gap_0p5().px_2p5().py_2().rounded_md()
-        .bg(rgb(PANEL_ALT)).border_1().border_color(rgb(BORDER))
-        .child(div().text_xs().text_color(rgb(DIM)).child(label))
+        .flex().flex_row().items_center().gap_1p5()
+        .px_2p5().py_1().rounded_full()
+        .bg(rgba(0xE2_F0_ED_16)).border_1().border_color(rgba(0xE2_F0_ED_28))
+        .child(div().text_xs().text_color(rgba(0xE2_F0_ED_99)).child(label))
         .child(
-            div().text_xs().font_weight(FontWeight::SEMIBOLD).truncate()
-                .text_color(rgb(if highlight { ACCENT } else { TEXT }))
-                .child(value.into()),
+            div().text_xs().font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(MIST)).child(value.into()),
         )
 }
 
-fn param_pill(text: impl Into<SharedString>) -> Div {
-    div()
-        .px_2().py_0p5().rounded_md().bg(rgb(PANEL))
-        .border_1().border_color(rgb(BORDER))
-        .text_xs().text_color(rgb(TEXT)).child(text.into())
-}
-
 impl IveApp {
-    pub(super) fn model_spotlight(
+    /// 首页顶部主控英雄区：运行总状态、当前模型（备注优先）、异常直出与 4 联核心遥测。
+    pub(super) fn home_hero_banner(
         &self,
         active: Option<&ModelEntry>,
-        dir: &std::path::Path,
+        model_count: usize,
         stacked: bool,
         cx: &mut Context<Self>,
     ) -> Div {
         let status = self.shared.status();
+        let inferring = self.shared.inferring();
         let reloading = self.shared.reloading();
 
-        let (state_text, state_fg, state_bg) = match active {
-            None => ("未激活模型", MUTED, PANEL_ALT),
-            Some(_) if reloading => ("正在切换重载", WARN, WARN_BG),
-            Some(_) if status.error.is_some() => ("加载异常", DANGER, DANGER_BG),
-            Some(_) if status.running => ("引擎已加载", OK, OK_BG),
-            Some(_) => ("已设为默认", ACCENT, ACCENT_SOFT),
+        let (state_text, state_fg, state_bg) = if reloading {
+            ("正在重载会话", WARN, WARN_BG)
+        } else if status.error.is_some() {
+            ("引擎异常", DANGER, DANGER_BG)
+        } else if status.running && inferring {
+            ("实时推理中", OK, OK_BG)
+        } else if status.running {
+            ("推理已暂停", MUTED, PANEL_ALT)
+        } else {
+            ("引擎等待中", MUTED, PANEL_ALT)
         };
 
-        let header = div()
-            .flex().flex_row().flex_wrap().items_center().justify_between().gap_2()
-            .pb_3().border_b_1().border_color(rgb(BORDER))
-            .child(
-                div().flex().flex_row().items_center().gap_2()
-                    .child(div().w(px(3.0)).h(px(14.0)).rounded_full().bg(rgb(ACCENT)))
-                    .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child("当前激活模型"))
-                    .child(status_pill(state_text, state_fg, state_bg)),
-            )
-            .when_some(active, |row, entry| {
-                let id = entry.id.clone();
-                row.child(self.button(
-                    "spotlight-edit-model",
-                    "编辑模型参数",
-                    cx.listener(move |this, _: &ClickEvent, _w, cx| {
-                        this.open_model_editor(id.clone(), cx);
-                    }),
-                ))
-            });
-
-        let left = match active {
-            Some(entry) => {
-                let spec_grid = div()
-                    .grid().grid_cols(if stacked { 2 } else { 4 }).gap_2()
-                    .child(spec_cell("模型架构", entry.kind_label(), true))
-                    .child(spec_cell("推理尺寸", entry.size_label(), false))
-                    .child(spec_cell("类别规模", entry.classes_label(), false))
-                    .child(spec_cell(
-                        "输出 · 体积",
-                        format!("{} · {}", entry.output_format.label(), entry.file_size_label()),
-                        false,
-                    ));
-
-                let params_bar = match entry.params.as_ref() {
-                    Some(p) => div()
-                        .flex().flex_row().flex_wrap().items_center().gap_1p5()
-                        .px_2p5().py_2().rounded_md().bg(rgb(OK_BG)).border_1().border_color(rgb(BORDER))
-                        .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(OK)).mr_1().child("专属参数已绑定"))
-                        .child(param_pill(format!("置信 {:.2}", p.confidence)))
-                        .child(param_pill(format!("视野 {:.1}x", p.capture_scale)))
-                        .child(param_pill(format!("部位 {}", crate::aim::part_label(p.aim_part))))
-                        .child(param_pill(format!("死区 {}px", p.aim_deadzone))),
-                    None => div()
-                        .flex().flex_row().flex_wrap().items_center().gap_2()
-                        .px_2p5().py_2().rounded_md().bg(rgb(PANEL)).border_1().border_color(rgb(BORDER))
-                        .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(MUTED)).child("沿用全局配置"))
-                        .child(div().text_xs().text_color(rgb(DIM)).child("尚未保存专属参数，可在右上角「编辑模型参数」中独立配置")),
-                };
-
-                let mut col = div()
-                    .flex().flex_col().flex_1().min_w(px(0.0)).gap_3()
-                    .child(
-                        div().flex().flex_col().gap_1()
-                            .child(
-                                div().flex().flex_row().items_center().gap_2()
-                                    .child(div().text_xl().font_weight(FontWeight::BOLD).truncate().text_color(rgb(TEXT)).child(entry.name.clone()))
-                                    .child(
-                                        div().px_2().py_0p5().rounded_md().bg(rgb(ACCENT_SOFT))
-                                            .text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(ACCENT)).child("ONNX"),
-                                    ),
-                            )
-                            .child(
-                                div().text_xs().truncate().text_color(rgb(MUTED))
-                                    .child(format!("文件：{} · ID：{}", entry.file_name(), entry.id)),
-                            ),
-                    );
-                if !entry.description.is_empty() {
-                    col = col.child(div().text_xs().truncate().text_color(rgb(DIM)).child(entry.description.clone()));
+        let model_title = active.map_or_else(
+            || "尚未选择模型".to_string(),
+            |entry| entry.display_title().to_string(),
+        );
+        let model_meta = active.map_or_else(
+            || "前往模型库添加或激活一个模型即可启动推理".to_string(),
+            |entry| {
+                let mut parts = vec![entry.kind_label(), entry.size_label(), entry.classes_label()];
+                if !entry.description.trim().is_empty() {
+                    parts.insert(0, entry.name.clone());
                 }
-                col.child(spec_grid).child(params_bar)
-            }
-            None => div()
-                .flex().flex_col().flex_1().min_w(px(0.0)).justify_center().gap_2().py_2()
-                .child(div().text_lg().font_weight(FontWeight::BOLD).text_color(rgb(TEXT)).child("尚未选择默认模型"))
-                .child(div().text_xs().text_color(rgb(MUTED)).child("请从下方模型列表中点击「切换模型」，或点击「导入模型」添加本地 ONNX 模型文件")),
+                if entry.params.is_some() {
+                    parts.push("专属参数".into());
+                }
+                parts.join(" · ")
+            },
+        );
+
+        let mut chips = div().flex().flex_row().flex_wrap().items_center().gap_1p5()
+            .child(hero_chip("置信", format!("{:.2}", self.cfg.confidence)));
+        if let Some(cap) = self.capture_badge() {
+            chips = chips.child(hero_chip("视野", cap));
+        }
+        if status.class_total > 0 {
+            chips = chips.child(hero_chip(
+                "类别",
+                format!("{}/{}", status.class_enabled, status.class_total),
+            ));
+        }
+        chips = chips.child(hero_chip("伪装", crate::config::disguise_label(self.cfg.disguise)));
+
+        let toggle_btn = if inferring {
+            self.stop_button(
+                "home-infer-toggle",
+                "暂停推理",
+                cx.listener(|this, _: &ClickEvent, _w, cx| this.toggle_bool("infer", cx)),
+            )
+        } else {
+            self.primary_button(
+                "home-infer-toggle",
+                "开启推理",
+                cx.listener(|this, _: &ClickEvent, _w, cx| this.toggle_bool("infer", cx)),
+            )
         };
 
-        let telemetry_box = div()
-            .flex().flex_col().gap_2().p_3().rounded_lg()
-            .bg(rgb(PANEL)).border_1().border_color(rgb(BORDER)).flex_shrink_0()
-            .map(|b| if stacked { b.w_full() } else { b.w(px(312.0)) })
+        let mut hero_actions = div()
+            .flex().flex_row().flex_wrap().items_center().gap_2()
+            .child(toggle_btn);
+        if let Some(entry) = active {
+            let id = entry.id.clone();
+            hero_actions = hero_actions.child(self.glass_action_button(
+                "home-edit-model",
+                "编辑当前模型",
+                cx.listener(move |this, event: &ClickEvent, window, cx| {
+                    this.open_model_editor(id.clone(), event.position(), window, cx);
+                }),
+            ));
+        }
+        hero_actions = hero_actions.child(self.glass_action_button(
+            "home-goto-models",
+            format!("模型库 ({model_count}) →"),
+            cx.listener(|this, _: &ClickEvent, _w, cx| this.switch_to_page(Page::Models, cx)),
+        ));
+
+        let scene_hex = self.scene_color();
+        let (hero_fg, hero_sub, pill_bg, hero_border) = super::theme::hero_palette(scene_hex);
+        let light_hero = hero_fg == INK;
+        let hero_card = div()
+            .relative().flex().flex_col().justify_between().gap_3p5().p_6().rounded_3xl()
+            .bg(rgb(scene_hex)).border_1().border_color(hero_border)
+            .shadow_md()
+            .map(|d| if stacked { d.w_full() } else { d.flex_1().min_w(px(0.0)) })
             .child(
-                div().flex().flex_row().items_center().justify_between().gap_2()
-                    .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(rgb(MUTED)).child("引擎实时遥测"))
+                div().flex().flex_row().flex_wrap().items_center().justify_between().gap_2()
+                    .child(status_pill(state_text, state_fg, state_bg))
                     .child(
-                        div().text_xs().truncate().text_color(rgb(DIM))
-                            .child(if status.model_format.is_empty() { "等待会话探测".to_string() } else { status.model_format.clone() }),
+                        div().px_2p5().py_1().rounded_full()
+                            .bg(pill_bg).border_1().border_color(hero_border)
+                            .text_xs().text_color(rgb(if light_hero { INK } else { MIST }))
+                            .child(if status.running {
+                                format!("累计 {} 帧", status.frames)
+                            } else {
+                                "等待启动".to_string()
+                            }),
                     ),
             )
             .child(
-                div().grid().grid_cols(2).gap_2()
-                    .child(metric_tile("推理设备", if status.device.is_empty() { "—".into() } else { status.device.clone() }, if status.running { OK } else { MUTED }))
-                    .child(metric_tile("实时帧率", if status.running { format!("{:.0} FPS", status.fps) } else { "—".into() }, ACCENT))
-                    .child(metric_tile("启用类别", format!("{}/{}", status.class_enabled, status.class_total), TEXT))
-                    .child(metric_tile("识别目标", format!("{} 框", status.boxes), if status.boxes > 0 { OK } else { TEXT })),
-            );
+                div().flex().flex_col().gap_1()
+                    .child(div().text_2xl().font_weight(FontWeight::BOLD).truncate().text_color(rgb(hero_fg)).child(model_title))
+                    .child(div().text_xs().truncate().text_color(hero_sub).child(model_meta)),
+            )
+            .when_some(status.error.as_ref(), |card, err| {
+                card.child(
+                    div().px_3().py_2().rounded_2xl()
+                        .bg(rgb(DANGER_BG)).border_1().border_color(rgb(DANGER))
+                        .text_xs().font_weight(FontWeight::MEDIUM).truncate().text_color(rgb(DANGER))
+                        .child(format!("引擎异常：{err}")),
+                )
+            })
+            .child(chips)
+            .child(hero_actions);
 
-        let body = div()
-            .flex().gap_4()
-            .map(|d| if stacked { d.flex_col() } else { d.flex_row().justify_between() })
-            .child(left)
-            .child(telemetry_box);
+        let cap_name = match self.cfg.capture_method {
+            1 => "DXGI 桌面",
+            2 => "WGC 窗口",
+            _ => "GDI 中心",
+        };
+        let move_name = crate::config::move_method_label(self.cfg.move_method);
+        let backend_name = self.backend_label();
+        let fps_text = if status.running {
+            format!("{:.1} FPS", status.fps)
+        } else {
+            "—".into()
+        };
+        let lock_text = if status.locked { "锁定中" } else { "待命中" };
+        let lock_sub = format!(
+            "识别 {} 框 · 目标 #{}",
+            status.boxes,
+            status.target.map(|t| t.to_string()).unwrap_or_else(|| "-".into())
+        );
+        let tensor_sub = format!(
+            "输入 {} · {}",
+            self.resolution_label(status.img_size),
+            backend_name
+        );
+        let capture_sub = format!(
+            "倍率 {} · FOV {:.0}°",
+            dropdown::scale_label(self.cfg.capture_scale),
+            self.cfg.vfov
+        );
+        let output_sub = if status.swallowed > 0 {
+            format!("异常被吞 {} 次", status.swallowed)
+        } else {
+            format!(
+                "{} · 间隔 {} ms",
+                if self.cfg.aim_mode == 0 { "按住" } else { "切换" },
+                self.cfg.frame_interval_ms
+            )
+        };
 
-        let footer_strip = div()
-            .flex().flex_row().flex_wrap().items_center().justify_between().gap_2()
-            .pt_2().border_t_1().border_color(rgb(BORDER))
-            .child(div().text_xs().truncate().text_color(rgb(DIM)).child(format!("模型目录：{}", dir.display())))
-            .when_some(active.filter(|e| !e.output_shape.is_empty()), |row, entry| {
-                row.child(div().text_xs().text_color(rgb(MUTED)).child(format!("静态探测：{}", entry.output_shape)))
-            });
+        let telemetry_grid = div()
+            .grid().grid_cols(2).gap_3()
+            .map(|g| if stacked { g.w_full() } else { g.w(px(430.0)).flex_shrink_0() })
+            .child(telemetry_tile(
+                "实时性能",
+                fps_text,
+                tensor_sub,
+                if status.running && inferring { OK } else { MUTED },
+                if status.running && inferring { OK } else { TEXT },
+            ))
+            .child(telemetry_tile(
+                "目标追踪",
+                lock_text,
+                lock_sub,
+                if status.locked { ACCENT } else { BORDER_STRONG },
+                if status.locked { ACCENT } else { MUTED },
+            ))
+            .child(telemetry_tile("屏幕采集", cap_name, capture_sub, ACCENT, TEXT))
+            .child(telemetry_tile(
+                "鼠标输出",
+                move_name,
+                output_sub,
+                if status.swallowed > 0 { WARN } else { OK },
+                if status.swallowed > 0 { WARN } else { TEXT },
+            ));
 
         div()
-            .flex().flex_col().gap_3().p_5().rounded_3xl()
-            .bg(rgb(PANEL_ELEVATED)).border_1().border_color(rgb(BORDER_STRONG)).shadow_md()
-            .child(header).child(body).child(footer_strip)
+            .flex().gap_4()
+            .map(|d| if stacked { d.flex_col() } else { d.flex_row() })
+            .child(hero_card)
+            .child(telemetry_grid)
     }
 }

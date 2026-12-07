@@ -44,8 +44,8 @@ impl Page {
 
     pub fn subtitle(self) -> &'static str {
         match self {
-            Page::Home => "当前模型、推理管线、键位与战斗状态的总览",
-            Page::Models => "以列表视图管理 ONNX 模型文件、查看图结构与配置输出格式",
+            Page::Home => "运行状态、实时遥测与快捷控制",
+            Page::Models => "简洁管理本地模型、备注与专属参数",
             Page::Capture => "配置抓屏管线、执行后端、FOV 换算与识别类别",
             Page::Aim => "搜索范围、部位与跟踪动力学、吸附强度和人味参数",
             Page::Combat => "自动扳机、后坐力压枪与目标预测",
@@ -76,6 +76,14 @@ pub enum LogFilter {
     All,
     Info,
     Warn,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum ModelFilter {
+    #[default]
+    All,
+    Configured,
+    Builtin,
 }
 
 #[derive(Clone, Copy)]

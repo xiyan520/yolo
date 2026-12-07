@@ -1,42 +1,20 @@
-//! Adaptive glass material.
-//!
-//! GPUI 0.2 has no composited-backdrop sampling, backdrop blur or shader
-//! refraction. This module therefore uses Level-2 context awareness: the scene
-//! band (known deep-sea gradient), paper and panel surfaces are the real
-//! backdrops of the glass components, so their known colors/geometry are
-//! analysed. Nothing here pretends to read arbitrary pixels.
-
-use gpui::{hsla, point, BoxShadow, Rgba};
+//! Native, per-component material tokens.
+use gpui::{hsla, point, BoxShadow, ContentMask, Corners, Pixels, Rgba};
 
 use super::*;
 
-/// The known backdrop a glass surface actually covers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum GlassScene {
-    /// Floating nav capsule over the deep-sea band (dark, mixed gradient).
     Scene,
-    /// Settings cards over the paper page.
     Paper,
-    /// Buttons / inputs sitting on a light card.
     Panel,
-}
-
-impl GlassScene {
-    pub(super) const ALL: [Self; 3] = [Self::Scene, Self::Paper, Self::Panel];
-
-    pub(super) fn index(self) -> usize {
-        match self {
-            Self::Scene => 0,
-            Self::Paper => 1,
-            Self::Panel => 2,
-        }
-    }
+    Dialog,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct GlassParams {
     pub mode: i32,
-    /// 0..1 user intensities.
+    pub adaptive: bool,
     pub env: f32,
     pub contrast: f32,
     pub opacity: f32,
@@ -44,22 +22,61 @@ pub(super) struct GlassParams {
     pub highlight: f32,
     pub shadow: f32,
     pub transition_ms: f32,
+    pub optics: Optics,
 }
 
 impl GlassParams {
-    pub(super) fn from_config(cfg: &Config) -> Self {
-        let ratio = |value: i32, min: i32, max: i32| {
-            ((value.clamp(min, max) - min) as f32 / (max - min) as f32).clamp(0.0, 1.0)
-        };
+    pub fn from_config(cfg: &Config) -> Self {
+        let percent = |value: i32| value.clamp(0, 100) as f32 / 100.0;
         Self {
-            mode: cfg.glass_mode.clamp(crate::config::GLASS_AUTO, crate::config::GLASS_CUSTOM),
-            env: ratio(cfg.glass_env, 0, 100),
-            contrast: ratio(cfg.glass_contrast, 0, 100),
-            opacity: ratio(cfg.glass_opacity, 10, 100),
-            tint: ratio(cfg.glass_tint, 0, 100),
-            highlight: ratio(cfg.glass_highlight, 0, 100),
-            shadow: ratio(cfg.glass_shadow, 0, 100),
+            mode: cfg
+                .glass_mode
+                .clamp(crate::config::GLASS_AUTO, crate::config::GLASS_CUSTOM),
+            adaptive: cfg.glass_adaptive,
+            env: percent(cfg.glass_env),
+            contrast: percent(cfg.glass_contrast),
+            opacity: percent(cfg.glass_opacity.clamp(10, 100)),
+            tint: percent(cfg.glass_tint),
+            highlight: percent(cfg.glass_highlight),
+            shadow: percent(cfg.glass_shadow),
             transition_ms: cfg.glass_transition.clamp(180, 420) as f32,
+            optics: Optics {
+                blur: cfg.glass_blur.clamp(0, 6) as f32,
+                refraction: cfg.glass_refraction.clamp(0, 6) as f32,
+                saturation: cfg.glass_saturation.clamp(50, 100) as f32,
+            },
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Optics {
+    pub blur: f32,
+    pub refraction: f32,
+    pub saturation: f32,
+}
+
+impl Optics {
+    pub const OFF: Self = Self {
+        blur: 0.0,
+        refraction: 0.0,
+        saturation: 100.0,
+    };
+
+    pub fn cache_key(self) -> [u8; 3] {
+        [
+            self.refraction.round() as u8,
+            self.blur.round() as u8,
+            (self.saturation / 5.0).round() as u8 * 5,
+        ]
+    }
+
+    pub fn lerp(self, other: Self, t: f32) -> Self {
+        let mix = |x: f32, y: f32| x + (y - x) * t;
+        Self {
+            blur: mix(self.blur, other.blur),
+            refraction: mix(self.refraction, other.refraction),
+            saturation: mix(self.saturation, other.saturation),
         }
     }
 }
@@ -69,63 +86,47 @@ pub(super) struct GlassMaterial {
     pub fill: Rgba,
     pub fill_hover: Rgba,
     pub edge: Rgba,
+    pub control_edge: Rgba,
     pub highlight: Rgba,
     pub hover: Rgba,
     pub text: Rgba,
     pub icon: Rgba,
     pub focus: Rgba,
     pub pill: Rgba,
-    pub pill_text: u32,
+    pub pill_text: Rgba,
+    pub pill_focus: Rgba,
     pub luminance: f32,
     pub saturation: f32,
+    pub local_contrast: f32,
+    pub texture: f32,
     pub text_contrast: f32,
     pub shadow: f32,
+    pub optics: Optics,
 }
 
 impl GlassMaterial {
-    pub(super) fn placeholder() -> Self {
+    pub fn appearance_between(from: Self, to: Self, t: f32) -> Self {
+        let mix = |a: Rgba, b: Rgba| Rgba {
+            r: a.r + (b.r - a.r) * t,
+            g: a.g + (b.g - a.g) * t,
+            b: a.b + (b.b - a.b) * t,
+            a: a.a + (b.a - a.a) * t,
+        };
         Self {
-            fill: rgba(0xFF_FF_FF_00),
-            fill_hover: rgba(0xFF_FF_FF_00),
-            edge: rgba(0x20_29_29_00),
-            highlight: rgba(0xFF_FF_FF_00),
-            hover: rgba(0xFF_FF_FF_00),
-            text: rgb(TEXT),
-            icon: rgb(MUTED),
-            focus: rgb(FOCUS),
-            pill: rgba(0xEF_F5_F2_DB),
-            pill_text: INK,
-            luminance: 1.0,
-            saturation: 0.0,
-            text_contrast: 7.0,
-            shadow: 0.1,
+            fill: mix(from.fill, to.fill),
+            fill_hover: mix(from.fill_hover, to.fill_hover),
+            edge: mix(from.edge, to.edge),
+            highlight: mix(from.highlight, to.highlight),
+            pill: mix(from.pill, to.pill),
+            shadow: from.shadow + (to.shadow - from.shadow) * t,
+            optics: from.optics.lerp(to.optics, t),
+            ..to
         }
     }
 
-    /// 180–420 ms token interpolation; colors and alphas lerp together.
-    pub(super) fn lerp(a: Self, b: Self, t: f32) -> Self {
-        let mix = |x: f32, y: f32| x + (y - x) * t;
-        Self {
-            fill: lerp_rgba(a.fill, b.fill, t),
-            fill_hover: lerp_rgba(a.fill_hover, b.fill_hover, t),
-            edge: lerp_rgba(a.edge, b.edge, t),
-            highlight: lerp_rgba(a.highlight, b.highlight, t),
-            hover: lerp_rgba(a.hover, b.hover, t),
-            text: lerp_rgba(a.text, b.text, t),
-            icon: lerp_rgba(a.icon, b.icon, t),
-            focus: lerp_rgba(a.focus, b.focus, t),
-            pill: lerp_rgba(a.pill, b.pill, t),
-            pill_text: if t < 0.5 { a.pill_text } else { b.pill_text },
-            luminance: mix(a.luminance, b.luminance),
-            saturation: mix(a.saturation, b.saturation),
-            text_contrast: mix(a.text_contrast, b.text_contrast),
-            shadow: mix(a.shadow, b.shadow),
-        }
-    }
-
-    pub(super) fn shadows(&self) -> Vec<BoxShadow> {
+    fn shadows(&self) -> [BoxShadow; 2] {
         let alpha = self.shadow.clamp(0.0, 0.5);
-        vec![
+        [
             BoxShadow {
                 color: hsla(0.0, 0.0, 0.0, alpha),
                 offset: point(px(0.0), px(4.0)),
@@ -140,14 +141,26 @@ impl GlassMaterial {
             },
         ]
     }
-}
 
-fn lerp_rgba(a: Rgba, b: Rgba, t: f32) -> Rgba {
-    let mix = |x: f32, y: f32| x + (y - x) * t;
-    Rgba {
-        r: mix(a.r, b.r),
-        g: mix(a.g, b.g),
-        b: mix(a.b, b.b),
-        a: mix(a.a, b.a),
+    /// Clip out the glass interior so an exterior shadow does not dim its backdrop.
+    pub fn paint_shadow(&self, bounds: Bounds<Pixels>, radius: Pixels, window: &mut Window) {
+        if self.shadow <= 0.0 {
+            return;
+        }
+        let outer = bounds.dilate(px(24.0));
+        let rect =
+            |left, top, right, bottom| Bounds::from_corners(point(left, top), point(right, bottom));
+        let strips = [
+            rect(outer.left(), outer.top(), outer.right(), bounds.top()),
+            rect(outer.left(), bounds.bottom(), outer.right(), outer.bottom()),
+            rect(outer.left(), bounds.top(), bounds.left(), bounds.bottom()),
+            rect(bounds.right(), bounds.top(), outer.right(), bounds.bottom()),
+        ];
+        let shadows = self.shadows();
+        for strip in strips {
+            window.with_content_mask(Some(ContentMask { bounds: strip }), |window| {
+                window.paint_shadows(bounds, Corners::all(radius), &shadows);
+            });
+        }
     }
 }
